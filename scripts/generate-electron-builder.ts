@@ -44,10 +44,12 @@ const config: Configuration = {
   },
   win: {
     icon: "public/icon.ico",
+    extraResources: [{ from: "public/icon.ico", to: "arquivo-pasta.ico" }],
     target: ["nsis"],
     artifactName: "${name}-${version}-windows-${arch}.${ext}",
   },
   nsis: {
+    include: "build/installer.nsh",
     installerIcon: "public/icon.ico",
     uninstallerIcon: "public/icon.ico",
     perMachine: true,
