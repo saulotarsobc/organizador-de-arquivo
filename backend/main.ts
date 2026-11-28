@@ -38,7 +38,13 @@ let mainWindow: BrowserWindow | null = null;
 function createWindow() {
   mainWindow = new BrowserWindow({
     title: `${displayName} - v${app.getVersion()}`,
-    icon: path.join(process.env.VITE_PUBLIC, "icon.ico"),
+    icon:
+      process.platform === "darwin"
+        ? undefined
+        : path.join(
+            process.env.VITE_PUBLIC,
+            process.platform === "win32" ? "icon.ico" : "icon.png",
+          ),
     width: 1200,
     height: 800,
     minHeight: 600,

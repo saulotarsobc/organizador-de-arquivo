@@ -24,6 +24,7 @@ const [, owner, repo] = repoMatch;
 const config: Configuration = {
   appId: `br.com.${name}.saulotarsobc`,
   productName: displayName,
+  icon: "public/icon.png",
   files: ["dist/**/*"],
   // Without this block electron-builder never writes the update manifest
   // (latest.yml / latest-mac.yml / latest-linux.yml, which electron-updater
@@ -42,10 +43,13 @@ const config: Configuration = {
     output: "out",
   },
   win: {
+    icon: "public/icon.ico",
     target: ["nsis"],
     artifactName: "${name}-${version}-windows-${arch}.${ext}",
   },
   nsis: {
+    installerIcon: "public/icon.ico",
+    uninstallerIcon: "public/icon.ico",
     perMachine: true,
     allowToChangeInstallationDirectory: true,
     oneClick: false,

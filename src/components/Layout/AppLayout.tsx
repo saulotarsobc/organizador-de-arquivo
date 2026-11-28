@@ -5,11 +5,10 @@ import {
   Container,
   Group,
   Text,
-  ThemeIcon,
   Title,
   Tooltip,
 } from "@mantine/core";
-import { IconArchive, IconHome } from "@tabler/icons-react";
+import { IconHome } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { UpdateStatus } from "../../types/update";
@@ -71,9 +70,12 @@ export function AppLayout({
               </Group>
             ) : (
               <Group gap="xs" wrap="nowrap">
-                <ThemeIcon size={26} variant="subtle" aria-hidden="true">
-                  <IconArchive size={17} />
-                </ThemeIcon>
+                <img
+                  src={`${import.meta.env.BASE_URL}icon.svg`}
+                  alt=""
+                  width={26}
+                  height={26}
+                />
                 <Text fw={550} size="sm">
                   Arquivo da Congregação
                 </Text>
