@@ -1,0 +1,156 @@
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import {
+  listDocuments,
+  listPeriods,
+  listServiceYears,
+  type AccountsArchive,
+} from "./archive";
+import { readDocumentPreview } from "./preview";
+import {
+  applyNames,
+  previewNames,
+  type NameChange,
+  type NameDraft,
+} from "./rename";
+
+function configurationPath() {
+  return path.join(app.getPath("userData"), "accounts-directory.txt");
+}
+
+async function configuredRoot(): Promise<string | null> {
+  try {
+    const root = await readFile(configurationPath(), "utf8");
+    return path.isAbsolute(root) ? root : null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+async function requireRoot() {
+  const root = await configuredRoot();
+  if (!root) throw new Error("Selecione a pasta de contas primeiro.");
+  return root;
+}
+
+export function registerAccountsHandlers() {
+  const reviews = new Map<
+    number,
+    {
+      id: string;
+      root: string;
+      year: string;
+      month: string;
+      drafts: NameDraft[];
+      changes: NameChange[];
+    }
+  >();
+  let applying = false;
+  ipcMain.handle(
+    "accounts:archive",
+    async (): Promise<AccountsArchive | null> => {
+      const root = await configuredRoot();
+      return root ? { root, years: await listServiceYears(root) } : null;
+    },
+  );
+
+  ipcMain.handle(
+    "accounts:choose-directory",
+    async (event): Promise<AccountsArchive | null> => {
+      const window = BrowserWindow.fromWebContents(event.sender);
+      if (!window) return null;
+      const result = await dialog.showOpenDialog(window, {
+        title: "Selecionar pasta de contas",
+        defaultPath: (await configuredRoot()) ?? undefined,
+        properties: ["openDirectory", "dontAddToRecent"],
+      });
+      if (result.canceled || !result.filePaths[0]) return null;
+      const root = result.filePaths[0];
+      const years = await listServiceYears(root);
+      if (!years.length) {
+        throw new Error(
+          "Selecione a pasta que contém as subpastas ‘Ano de Serviço - AAAA’. A pasta anterior foi mantida.",
+        );
+      }
+      reviews.delete(event.sender.id);
+      await writeFile(configurationPath(), root, "utf8");
+      return { root, years };
+    },
+  );
+
+  ipcMain.handle("accounts:periods", async (_event, year: string) =>
+    listPeriods(await requireRoot(), year),
+  );
+  ipcMain.handle(
+    "accounts:documents",
+    async (_event, year: string, period: string) =>
+      listDocuments(await requireRoot(), year, period),
+  );
+  ipcMain.handle(
+    "accounts:preview-document",
+    async (_event, year: string, period: string, name: string) =>
+      readDocumentPreview(await requireRoot(), year, period, name),
+  );
+  ipcMain.handle(
+    "accounts:review-names",
+    async (event, year: string, month: string, drafts: NameDraft[]) => {
+      reviews.delete(event.sender.id);
+      const root = await requireRoot();
+      const preview = await previewNames(root, year, month, drafts);
+      if (preview.issues.length || !preview.changes.length)
+        return { ...preview, id: null };
+      const id = randomUUID();
+      reviews.set(event.sender.id, {
+        id,
+        root,
+        year,
+        month,
+        drafts,
+        changes: preview.changes,
+      });
+      return { ...preview, id };
+    },
+  );
+  ipcMain.handle("accounts:apply-names", async (event, id: string) => {
+    if (applying) throw new Error("Outra renomeação está em andamento.");
+    const review = reviews.get(event.sender.id);
+    if (!review || review.id !== id)
+      throw new Error("Confira a prévia novamente antes de aplicar.");
+    applying = true;
+    reviews.delete(event.sender.id);
+    try {
+      if (review.root !== (await requireRoot()))
+        throw new Error("A pasta de contas mudou. Revise os nomes novamente.");
+      return await applyNames(
+        review.root,
+        review.year,
+        review.month,
+        review.drafts,
+        review.changes,
+      );
+    } finally {
+      applying = false;
+    }
+  });
+  ipcMain.handle(
+    "accounts:open-document",
+    async (_event, year: string, period: string, name: string) => {
+      const root = await requireRoot();
+      const document = (await listDocuments(root, year, period)).find(
+        (item) => item.name === name,
+      );
+      if (!document?.canOpen)
+        throw new Error("Este documento não pode ser aberto pelo app.");
+      const message = await shell.openPath(
+        path.join(root, year, period, document.name),
+      );
+      if (message)
+        throw new Error(
+          "Não foi possível abrir o documento no aplicativo padrão do Windows.",
+        );
+    },
+  );
+}
