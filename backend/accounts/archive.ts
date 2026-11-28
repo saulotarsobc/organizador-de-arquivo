@@ -25,6 +25,8 @@ export interface AccountsArchive {
   years: ServiceYear[];
 }
 
+export const checklistFilename = "0000-checklist.md";
+
 const collator = new Intl.Collator("pt-BR", { numeric: true });
 const previewTypes = new Map([
   [".pdf", "application/pdf"],
@@ -92,7 +94,12 @@ export function documentNumber(name: string): string | null {
 }
 
 export function isDocumentName(name: string): boolean {
-  return !/^(desktop\.ini|thumbs\.db|\.ds_store)$/i.test(name);
+  return (
+    name.toLowerCase() !== checklistFilename &&
+    !/^(desktop\.ini|thumbs\.db|\.ds_store|\.accounts-checklist-[a-f0-9-]+\.tmp)$/i.test(
+      name,
+    )
+  );
 }
 
 function suggestType(name: string): string | null {

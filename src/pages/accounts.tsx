@@ -33,6 +33,10 @@ import type {
 import { OrganizeNames } from "../modules/accounts/OrganizeNames";
 import { DocumentPreview } from "../modules/accounts/DocumentPreview";
 import { FileTypeIcon } from "../modules/accounts/FileTypeIcon";
+import {
+  ChecklistModelsDialog,
+  MonthlyChecklistDialog,
+} from "../modules/accounts/Checklists";
 import "./accounts.css";
 
 const date = new Date();
@@ -117,6 +121,7 @@ function Documents({
     period.name,
   );
   const [organizing, setOrganizing] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [previewName, setPreviewName] = useState<string>();
   const [openError, setOpenError] = useState<string>();
 
@@ -156,6 +161,16 @@ function Documents({
               <Badge variant="light">
                 {count} {count === 1 ? "documento" : "documentos"}
               </Badge>
+            )}
+            {period.kind === "month" && (
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconClipboardCheck size={15} />}
+                onClick={() => setChecking(true)}
+              >
+                Checklist do mês
+              </Button>
             )}
             {Boolean(count) && period.kind === "month" && (
               <Button
@@ -265,6 +280,15 @@ function Documents({
           </Table.ScrollContainer>
         )}
       </Stack>
+      {checking && (
+        <MonthlyChecklistDialog
+          year={year.name}
+          month={period.name}
+          label={periodLabel(period)}
+          onClose={() => setChecking(false)}
+          errorText={errorText}
+        />
+      )}
       {previewName && (
         <DocumentPreview
           key={previewName}
@@ -398,6 +422,7 @@ export function AccountsPage() {
   const [choosing, setChoosing] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [preferredYear, setPreferredYear] = useState<string>();
+  const [managingModels, setManagingModels] = useState(false);
 
   useEffect(() => {
     if (!window.ipcRenderer) return;
@@ -453,6 +478,16 @@ export function AccountsPage() {
         </Stack>
         {window.ipcRenderer && (
           <Group gap="xs">
+            {archive && (
+              <Button
+                variant="default"
+                leftSection={<IconClipboardCheck size={18} />}
+                disabled={choosing}
+                onClick={() => setManagingModels(true)}
+              >
+                Gerenciar modelos
+              </Button>
+            )}
             {archive && (
               <ActionIcon
                 size="lg"
@@ -521,6 +556,12 @@ export function AccountsPage() {
             <Alert>Nenhuma pasta de ano de serviço encontrada.</Alert>
           )}
         </>
+      )}
+      {managingModels && (
+        <ChecklistModelsDialog
+          onClose={() => setManagingModels(false)}
+          errorText={errorText}
+        />
       )}
     </Stack>
   );

@@ -10,6 +10,15 @@ import {
 } from "./archive";
 import { readDocumentPreview } from "./preview";
 import {
+  linkChecklist,
+  loadChecklist,
+  loadModels,
+  saveModels,
+  updateChecklist,
+  type ChecklistModel,
+  type ChecklistStatus,
+} from "./checklist";
+import {
   applyNames,
   previewNames,
   type NameChange,
@@ -83,6 +92,48 @@ export function registerAccountsHandlers() {
 
   ipcMain.handle("accounts:periods", async (_event, year: string) =>
     listPeriods(await requireRoot(), year),
+  );
+  ipcMain.handle("accounts:checklist-models", async () =>
+    loadModels(await requireRoot()),
+  );
+  ipcMain.handle(
+    "accounts:save-checklist-models",
+    async (_event, models: ChecklistModel[], revision: string | null) =>
+      saveModels(await requireRoot(), models, revision),
+  );
+  ipcMain.handle(
+    "accounts:checklist",
+    async (_event, year: string, month: string) =>
+      loadChecklist(await requireRoot(), year, month),
+  );
+  ipcMain.handle(
+    "accounts:link-checklist",
+    async (
+      _event,
+      year: string,
+      month: string,
+      name: string,
+      revision: string | null,
+    ) => linkChecklist(await requireRoot(), year, month, name, revision),
+  );
+  ipcMain.handle(
+    "accounts:update-checklist",
+    async (
+      _event,
+      year: string,
+      month: string,
+      revision: string,
+      index: number,
+      status: ChecklistStatus,
+    ) =>
+      updateChecklist(
+        await requireRoot(),
+        year,
+        month,
+        revision,
+        index,
+        status,
+      ),
   );
   ipcMain.handle(
     "accounts:documents",

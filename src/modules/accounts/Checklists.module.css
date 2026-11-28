@@ -1,0 +1,23 @@
+.monthlyItems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.monthlyItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 0;
+}
+
+.monthlyItem + .monthlyItem {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.itemLabel {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
