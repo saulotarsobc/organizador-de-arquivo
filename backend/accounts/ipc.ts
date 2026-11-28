@@ -13,6 +13,7 @@ import {
   linkChecklist,
   loadChecklist,
   loadModels,
+  loadYearChecklistProgress,
   saveModels,
   updateChecklist,
   type ChecklistModel,
@@ -95,6 +96,9 @@ export function registerAccountsHandlers() {
   );
   ipcMain.handle("accounts:checklist-models", async () =>
     loadModels(await requireRoot()),
+  );
+  ipcMain.handle("accounts:checklist-progress", async (_event, year: string) =>
+    loadYearChecklistProgress(await requireRoot(), year),
   );
   ipcMain.handle(
     "accounts:save-checklist-models",

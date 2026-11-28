@@ -292,7 +292,13 @@ export function MonthlyChecklistDialog({
   label,
   onClose,
   errorText,
-}: DialogProps & { year: string; month: string; label: string }) {
+  onSaved,
+}: DialogProps & {
+  year: string;
+  month: string;
+  label: string;
+  onSaved: (checklist: MonthlyChecklist) => void;
+}) {
   const [data, setData] = useState<MonthData>();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -342,6 +348,7 @@ export function MonthlyChecklistDialog({
         ...args,
       );
       setData({ checklist });
+      onSaved(checklist);
     } catch (failure) {
       setError(errorText(failure));
     } finally {

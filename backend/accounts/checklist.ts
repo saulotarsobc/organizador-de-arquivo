@@ -19,6 +19,10 @@ export interface ChecklistModels {
   revision: string | null;
 }
 
+export type ChecklistProgress =
+  | { state: "linked"; resolved: number; total: number }
+  | { state: "unlinked" | "unavailable" };
+
 const defaultModel: ChecklistModel = {
   name: "Fechamento mensal de contas",
   items: [
@@ -284,6 +288,36 @@ function formatChecklist(
 export async function loadChecklist(root: string, year: string, month: string) {
   const content = await readMarkdown(await checklistPath(root, year, month));
   return content === null ? null : parseChecklist(content, month);
+}
+
+export async function loadYearChecklistProgress(
+  root: string,
+  year: string,
+): Promise<Record<string, ChecklistProgress>> {
+  const periods = await listPeriods(root, year);
+  const months = periods.filter(({ kind }) => kind === "month");
+  const entries = await Promise.all(
+    months.map(async ({ name }): Promise<[string, ChecklistProgress]> => {
+      try {
+        const content = await readMarkdown(
+          path.join(root, year, name, checklistFilename),
+        );
+        if (content === null) return [name, { state: "unlinked" }];
+        const { items } = parseChecklist(content, name);
+        return [
+          name,
+          {
+            state: "linked",
+            total: items.length,
+            resolved: items.filter(({ status }) => status !== "pending").length,
+          },
+        ];
+      } catch {
+        return [name, { state: "unavailable" }];
+      }
+    }),
+  );
+  return Object.fromEntries(entries);
 }
 
 export function linkChecklist(

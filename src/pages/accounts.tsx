@@ -9,6 +9,7 @@ import {
   NativeSelect,
   NavLink,
   Paper,
+  Progress,
   Stack,
   Table,
   Text,
@@ -30,6 +31,10 @@ import type {
   AccountsPeriod,
   ServiceYear,
 } from "../../backend/accounts/archive";
+import type {
+  ChecklistProgress,
+  MonthlyChecklist,
+} from "../../backend/accounts/checklist";
 import { OrganizeNames } from "../modules/accounts/OrganizeNames";
 import { DocumentPreview } from "../modules/accounts/DocumentPreview";
 import { FileTypeIcon } from "../modules/accounts/FileTypeIcon";
@@ -108,10 +113,12 @@ function Documents({
   year,
   period,
   refresh,
+  onChecklistSaved,
 }: {
   year: ServiceYear;
   period: AccountsPeriod;
   refresh: number;
+  onChecklistSaved: (checklist: MonthlyChecklist) => void;
 }) {
   const [nameRefresh, setNameRefresh] = useState(0);
   const result = useAccountsData<AccountsDocument[]>(
@@ -287,6 +294,7 @@ function Documents({
           label={periodLabel(period)}
           onClose={() => setChecking(false)}
           errorText={errorText}
+          onSaved={onChecklistSaved}
         />
       )}
       {previewName && (
@@ -316,6 +324,28 @@ function Documents({
   );
 }
 
+const auditQuarters = [
+  { label: "Setembro a novembro", color: "grape" },
+  { label: "Dezembro a fevereiro", color: "green" },
+  { label: "Março a maio", color: "pink" },
+  { label: "Junho a agosto", color: "orange" },
+] as const;
+
+function monthQuarter(month: string) {
+  return Math.floor(((Number(month.slice(5)) + 3) % 12) / 3);
+}
+
+function progressLabel(progress: ChecklistProgress | undefined) {
+  if (!progress) return undefined;
+  if (progress.state === "linked")
+    return progress.resolved === progress.total
+      ? "Pronto para fechar"
+      : `${progress.resolved} de ${progress.total} itens resolvidos`;
+  return progress.state === "unlinked"
+    ? "Sem checklist"
+    : "Checklist indisponível";
+}
+
 function YearArchive({
   years,
   year,
@@ -333,20 +363,53 @@ function YearArchive({
     year.name,
   );
   const [periodName, setPeriodName] = useState<string>();
+  const progressResult = useAccountsData<Record<string, ChecklistProgress>>(
+    "accounts:checklist-progress",
+    refresh,
+    year.name,
+  );
+  const [savedProgress, setSavedProgress] = useState<{
+    refresh: number;
+    entries: Record<string, ChecklistProgress>;
+  }>();
   const periods = result && "data" in result ? result.data : [];
   const active =
     periods.find((item) => item.name === periodName) ??
     periods.find((item) => item.name === currentPeriod) ??
     periods[0];
 
-  const groups = [
-    { kind: "month", label: "Meses", icon: IconCalendarMonth },
-    { kind: "audit", label: "Auditorias", icon: IconClipboardCheck },
-  ] as const;
+  const months = periods.filter(({ kind }) => kind === "month");
+  const audits = periods.filter(({ kind }) => kind === "audit");
+
+  function monthProgress(name: string) {
+    return (
+      (savedProgress?.refresh === refresh
+        ? savedProgress.entries[name]
+        : undefined) ??
+      (progressResult && "data" in progressResult
+        ? progressResult.data[name]
+        : undefined)
+    );
+  }
+
+  function saveProgress(month: string, checklist: MonthlyChecklist) {
+    setSavedProgress((previous) => ({
+      refresh,
+      entries: {
+        ...(previous?.refresh === refresh ? previous.entries : {}),
+        [month]: {
+          state: "linked",
+          total: checklist.items.length,
+          resolved: checklist.items.filter(({ status }) => status !== "pending")
+            .length,
+        },
+      },
+    }));
+  }
 
   return (
     <div className="accounts-grid">
-      <Paper withBorder p="md" className="accounts-panel">
+      <Paper withBorder py="md" px="sm" className="accounts-panel">
         <Stack gap="md" className="accounts-panel-content">
           <NativeSelect
             label="Ano de serviço"
@@ -365,32 +428,124 @@ function YearArchive({
             tabIndex={0}
             aria-label="Meses e auditorias"
           >
-            {groups.map(({ kind, label, icon: Icon }) => {
-              const entries = periods.filter((item) => item.kind === kind);
-              return (
-                entries.length > 0 && (
-                  <section key={kind} aria-label={label}>
-                    <Text size="xs" fw={700} tt="uppercase" c="dimmed" mb={4}>
-                      {label}
-                    </Text>
-                    {entries.map((item) => (
-                      <NavLink
-                        component="button"
-                        type="button"
-                        key={item.name}
-                        label={periodLabel(item)}
-                        active={item.name === active?.name}
-                        aria-current={
-                          item.name === active?.name ? "true" : undefined
-                        }
-                        leftSection={<Icon size={17} />}
-                        onClick={() => setPeriodName(item.name)}
-                      />
-                    ))}
-                  </section>
-                )
-              );
-            })}
+            {months.length > 0 && (
+              <section aria-label="Meses">
+                <Text size="xs" fw={700} tt="uppercase" c="dimmed" mb={4}>
+                  Meses
+                </Text>
+                {auditQuarters.map(({ label, color }, quarter) => {
+                  const entries = months.filter(
+                    ({ name }) => monthQuarter(name) === quarter,
+                  );
+                  if (!entries.length) return null;
+                  return (
+                    <div
+                      key={label}
+                      role="group"
+                      aria-label={label}
+                      className="accounts-quarter"
+                      data-quarter-color={color}
+                    >
+                      {entries.map((item) => {
+                        const progress = monthProgress(item.name);
+                        const description = progressLabel(progress);
+                        const monthLabel = periodLabel(item);
+                        return (
+                          <NavLink
+                            component="button"
+                            type="button"
+                            key={item.name}
+                            className="accounts-period-link"
+                            label={monthLabel}
+                            noWrap
+                            title={monthLabel}
+                            aria-label={
+                              description
+                                ? `${monthLabel}, ${description}`
+                                : monthLabel
+                            }
+                            active={item.name === active?.name}
+                            aria-current={
+                              item.name === active?.name ? "true" : undefined
+                            }
+                            leftSection={<IconCalendarMonth size={15} />}
+                            rightSection={
+                              progress?.state === "linked" ? (
+                                <div
+                                  className="accounts-month-progress"
+                                  aria-hidden="true"
+                                  title={description}
+                                >
+                                  <span>
+                                    {progress.resolved}/{progress.total}
+                                  </span>
+                                  <Progress
+                                    size={3}
+                                    value={
+                                      (100 * progress.resolved) / progress.total
+                                    }
+                                    color={
+                                      progress.resolved === progress.total
+                                        ? "teal"
+                                        : color
+                                    }
+                                  />
+                                </div>
+                              ) : (
+                                progress && (
+                                  <span
+                                    className="accounts-month-progress accounts-month-progress-placeholder"
+                                    aria-hidden="true"
+                                    title={description}
+                                  >
+                                    {progress.state === "unavailable"
+                                      ? "!"
+                                      : "–"}
+                                  </span>
+                                )
+                              )
+                            }
+                            onClick={() => setPeriodName(item.name)}
+                          />
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+            {audits.length > 0 && (
+              <section aria-label="Auditorias">
+                <Text size="xs" fw={700} tt="uppercase" c="dimmed" mb={4}>
+                  Auditorias
+                </Text>
+                {audits.map((item) => {
+                  const match = /^Auditoria\s+0?([1-4])\s*[-–—]\s*(.+)$/iu.exec(
+                    item.name,
+                  );
+                  const quarter = match
+                    ? auditQuarters[Number(match[1]) - 1]
+                    : undefined;
+                  return (
+                    <NavLink
+                      component="button"
+                      type="button"
+                      key={item.name}
+                      className="accounts-period-link accounts-audit-link"
+                      data-quarter-color={quarter?.color}
+                      label={match ? match[2] : item.name}
+                      title={quarter?.label ?? item.name}
+                      active={item.name === active?.name}
+                      aria-current={
+                        item.name === active?.name ? "true" : undefined
+                      }
+                      leftSection={<IconClipboardCheck size={15} />}
+                      onClick={() => setPeriodName(item.name)}
+                    />
+                  );
+                })}
+              </section>
+            )}
           </nav>
         </Stack>
       </Paper>
@@ -404,6 +559,7 @@ function YearArchive({
           year={year}
           period={active}
           refresh={refresh}
+          onChecklistSaved={(checklist) => saveProgress(active.name, checklist)}
         />
       ) : (
         <Alert>
