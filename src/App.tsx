@@ -6,20 +6,32 @@ import {
   Routes,
 } from "react-router-dom";
 import { AppLayout } from "./components/Layout";
+import { useUpdateStatus } from "./hooks/useUpdateStatus";
 import { AccountsPage } from "./pages/accounts";
+import { HomePage } from "./pages/home";
 
 const theme = createTheme({ primaryColor: "teal", defaultRadius: "md" });
 
 function App() {
+  const updateStatus = useUpdateStatus();
   return (
     <MantineProvider theme={theme} defaultColorScheme="auto">
       <Router>
-        <AppLayout>
-          <Routes>
-            <Route path="/contas" element={<AccountsPage />} />
-            <Route path="*" element={<Navigate to="/contas" replace />} />
-          </Routes>
-        </AppLayout>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <AppLayout updateStatus={updateStatus}>
+                <HomePage />
+              </AppLayout>
+            }
+          />
+          <Route
+            path="/contas"
+            element={<AccountsPage updateStatus={updateStatus} />}
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </Router>
     </MantineProvider>
   );

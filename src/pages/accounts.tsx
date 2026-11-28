@@ -2,6 +2,7 @@ import {
   ActionIcon,
   Alert,
   Badge,
+  Box,
   Button,
   Center,
   Group,
@@ -14,6 +15,7 @@ import {
   Table,
   Text,
   Title,
+  Tooltip,
   UnstyledButton,
 } from "@mantine/core";
 import {
@@ -35,6 +37,8 @@ import type {
   ChecklistProgress,
   MonthlyChecklist,
 } from "../../backend/accounts/checklist";
+import { AppLayout } from "../components/Layout";
+import type { UpdateStatus } from "../types/update";
 import { OrganizeNames } from "../modules/accounts/OrganizeNames";
 import { DocumentPreview } from "../modules/accounts/DocumentPreview";
 import { FileTypeIcon } from "../modules/accounts/FileTypeIcon";
@@ -170,24 +174,36 @@ function Documents({
               </Badge>
             )}
             {period.kind === "month" && (
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<IconClipboardCheck size={15} />}
-                onClick={() => setChecking(true)}
+              <Tooltip
+                label="Checklist do mês"
+                position="bottom"
+                openDelay={1000}
               >
-                Checklist do mês
-              </Button>
+                <ActionIcon
+                  size={30}
+                  variant="default"
+                  aria-label="Checklist do mês"
+                  onClick={() => setChecking(true)}
+                >
+                  <IconClipboardCheck size={16} aria-hidden="true" />
+                </ActionIcon>
+              </Tooltip>
             )}
             {Boolean(count) && period.kind === "month" && (
-              <Button
-                size="xs"
-                variant="light"
-                leftSection={<IconPencil size={15} />}
-                onClick={() => setOrganizing(true)}
+              <Tooltip
+                label="Organizar nomes"
+                position="bottom"
+                openDelay={1000}
               >
-                Organizar nomes
-              </Button>
+                <ActionIcon
+                  size={30}
+                  variant="default"
+                  aria-label="Organizar nomes"
+                  onClick={() => setOrganizing(true)}
+                >
+                  <IconPencil size={16} aria-hidden="true" />
+                </ActionIcon>
+              </Tooltip>
             )}
           </Group>
         </Group>
@@ -570,7 +586,11 @@ function YearArchive({
   );
 }
 
-export function AccountsPage() {
+export function AccountsPage({
+  updateStatus,
+}: {
+  updateStatus: UpdateStatus | null;
+}) {
   const [archive, setArchive] = useState<AccountsArchive | null | undefined>(
     undefined,
   );
@@ -623,102 +643,117 @@ export function AccountsPage() {
     archive?.years.find((item) => item.year === currentServiceYear) ??
     archive?.years[0];
 
-  return (
-    <Stack gap="lg" h="100%" className="accounts-page">
-      <Group justify="space-between" align="flex-start">
-        <Stack gap={4}>
-          <Title order={1}>Contas</Title>
-          <Text c="dimmed">
-            Documentos mensais e auditorias por ano de serviço.
-          </Text>
-        </Stack>
-        {window.ipcRenderer && (
-          <Group gap="xs">
-            {archive && (
-              <Button
-                variant="default"
-                leftSection={<IconClipboardCheck size={18} />}
-                disabled={choosing}
-                onClick={() => setManagingModels(true)}
-              >
-                Gerenciar modelos
-              </Button>
-            )}
-            {archive && (
-              <ActionIcon
-                size="lg"
-                variant="default"
-                title="Atualizar a listagem"
-                aria-label="Atualizar a listagem"
-                onClick={() => {
-                  setError(undefined);
-                  setRefresh((value) => value + 1);
-                }}
-              >
-                <IconRefresh size={18} />
-              </ActionIcon>
-            )}
-            <Button
-              variant={archive ? "default" : "filled"}
-              leftSection={<IconFolderOpen size={18} />}
-              disabled={archive === undefined}
-              loading={choosing}
-              onClick={() => void chooseDirectory()}
-            >
-              {archive ? "Trocar pasta" : "Selecionar pasta de contas"}
-            </Button>
-          </Group>
-        )}
-      </Group>
-
-      {error && <Alert color="red">{error}</Alert>}
-      {!window.ipcRenderer ? (
-        <Alert>
-          Abra o aplicativo desktop para acessar as pastas do computador.
-        </Alert>
-      ) : archive === undefined ? (
-        <Loading />
-      ) : !archive ? (
-        <Paper withBorder p="xl">
-          <Title order={2} size="h4">
-            Conecte a pasta de contas
-          </Title>
-          <Text size="sm" c="dimmed" mt="xs">
-            Escolha a pasta que contém os anos de serviço. Os nomes dos arquivos
-            só mudam após a sua confirmação.
-          </Text>
-        </Paper>
-      ) : (
+  const folderAction = archive ? "Trocar pasta" : "Selecionar pasta de contas";
+  const actions = window.ipcRenderer && (
+    <>
+      {archive && (
         <>
-          <Group gap="xs" wrap="nowrap" title={archive.root}>
-            <IconFolderOpen
-              size={16}
-              aria-hidden="true"
-              style={{ flexShrink: 0 }}
-            />
-            <Text size="sm" c="dimmed" truncate>
-              {archive.root}
-            </Text>
-          </Group>
-          {year ? (
-            <YearArchive
-              key={`${archive.root}/${year.name}`}
-              years={archive.years}
-              year={year}
-              refresh={refresh}
-              onYearChange={setPreferredYear}
-            />
-          ) : (
-            <Alert>Nenhuma pasta de ano de serviço encontrada.</Alert>
-          )}
+          <Tooltip
+            label="Gerenciar modelos de checklist"
+            position="bottom"
+            openDelay={1000}
+          >
+            <ActionIcon
+              size={30}
+              variant="default"
+              aria-label="Gerenciar modelos"
+              disabled={choosing}
+              onClick={() => setManagingModels(true)}
+            >
+              <IconClipboardCheck size={16} aria-hidden="true" />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip
+            label="Atualizar a listagem"
+            position="bottom"
+            openDelay={1000}
+          >
+            <ActionIcon
+              size={30}
+              variant="default"
+              aria-label="Atualizar a listagem"
+              disabled={choosing}
+              onClick={() => {
+                setError(undefined);
+                setRefresh((value) => value + 1);
+              }}
+            >
+              <IconRefresh size={16} aria-hidden="true" />
+            </ActionIcon>
+          </Tooltip>
         </>
       )}
-      {managingModels && (
-        <ChecklistModelsDialog
-          onClose={() => setManagingModels(false)}
-          errorText={errorText}
-        />
-      )}
-    </Stack>
+      <Tooltip label={folderAction} position="bottom" openDelay={1000}>
+        {archive ? (
+          <ActionIcon
+            size={30}
+            variant="default"
+            aria-label={folderAction}
+            loading={choosing}
+            onClick={() => void chooseDirectory()}
+          >
+            <IconFolderOpen size={16} aria-hidden="true" />
+          </ActionIcon>
+        ) : (
+          <Button
+            size="xs"
+            px="xs"
+            aria-label={folderAction}
+            disabled={archive === undefined}
+            loading={choosing}
+            onClick={() => void chooseDirectory()}
+          >
+            <IconFolderOpen size={16} aria-hidden="true" />
+            <Box component="span" visibleFrom="sm" ml={7}>
+              {folderAction}
+            </Box>
+          </Button>
+        )}
+      </Tooltip>
+    </>
+  );
+
+  return (
+    <AppLayout
+      updateStatus={updateStatus}
+      moduleHeader={{ title: "Contas", subtitle: archive?.root, actions }}
+    >
+      <Stack gap="md" h="100%" className="accounts-page">
+        {error && <Alert color="red">{error}</Alert>}
+        {!window.ipcRenderer ? (
+          <Alert>
+            Abra o aplicativo desktop para acessar as pastas do computador.
+          </Alert>
+        ) : archive === undefined ? (
+          <Loading />
+        ) : !archive ? (
+          <Paper withBorder p="xl">
+            <Title order={2} size="h4">
+              Conecte a pasta de contas
+            </Title>
+            <Text size="sm" c="dimmed" mt="xs">
+              Escolha a pasta que contém os anos de serviço. Os nomes dos
+              arquivos só mudam após a sua confirmação.
+            </Text>
+          </Paper>
+        ) : year ? (
+          <YearArchive
+            key={`${archive.root}/${year.name}`}
+            years={archive.years}
+            year={year}
+            refresh={refresh}
+            onYearChange={setPreferredYear}
+          />
+        ) : (
+          <Alert>Nenhuma pasta de ano de serviço encontrada.</Alert>
+        )}
+        {managingModels && (
+          <ChecklistModelsDialog
+            onClose={() => setManagingModels(false)}
+            errorText={errorText}
+          />
+        )}
+      </Stack>
+    </AppLayout>
   );
 }
