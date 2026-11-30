@@ -8,7 +8,9 @@ import {
   linkChecklist,
   loadChecklist,
   loadModels,
+  loadYearChecklistProgress,
   saveModels,
+  unlinkChecklist,
   updateChecklist,
 } from "./checklist";
 
@@ -102,4 +104,68 @@ test("bloqueia vínculos duplicados e gravações que sobrescreveriam uma revis�
   );
   assert.match(await readFile(file, "utf8"), /- \[x\] Recibos de donativos/);
   await assert.rejects(loadChecklist(root, year, ".."), /pasta mensal/);
+});
+
+test("troca, desvincula e volta a vincular um modelo sem afetar os documentos do mês", async (t) => {
+  const { root, directory, file } = await fixture(t);
+  const document = path.join(directory, "relatorio.pdf");
+  await writeFile(document, "relatório");
+  const [first] = (await loadModels(root)).models;
+  const second = { name: "Outro modelo", items: ["Novo item"] };
+  const { revision } = await saveModels(root, [first, second], null);
+  const linked = await linkChecklist(root, year, month, first.name, revision);
+  const checked = await updateChecklist(
+    root,
+    year,
+    month,
+    linked.revision,
+    0,
+    "checked",
+  );
+
+  await assert.rejects(
+    linkChecklist(root, year, month, second.name, revision, linked.revision),
+    /Recarregue/,
+  );
+  await assert.rejects(
+    unlinkChecklist(root, year, month, linked.revision),
+    /Recarregue/,
+  );
+  await assert.rejects(
+    linkChecklist(root, year, month, second.name, null, checked.revision),
+    /Os modelos mudaram/,
+  );
+  assert.deepEqual(await loadChecklist(root, year, month), checked);
+
+  const replaced = await linkChecklist(
+    root,
+    year,
+    month,
+    second.name,
+    revision,
+    checked.revision,
+  );
+  assert.equal(replaced.model, second.name);
+  assert.deepEqual(replaced.items, [{ label: "Novo item", status: "pending" }]);
+  assert.deepEqual((await loadYearChecklistProgress(root, year))[month], {
+    state: "linked",
+    resolved: 0,
+    total: 1,
+  });
+
+  assert.equal(
+    await unlinkChecklist(root, year, month, replaced.revision),
+    null,
+  );
+  assert.equal(await loadChecklist(root, year, month), null);
+  await assert.rejects(readFile(file), { code: "ENOENT" });
+  assert.deepEqual((await loadYearChecklistProgress(root, year))[month], {
+    state: "unlinked",
+  });
+  assert.deepEqual((await loadModels(root)).models, [first, second]);
+  assert.equal(await readFile(document, "utf8"), "relatório");
+  assert.equal(
+    (await linkChecklist(root, year, month, first.name, revision)).model,
+    first.name,
+  );
 });

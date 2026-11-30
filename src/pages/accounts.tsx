@@ -1,54 +1,54 @@
 import {
-  ActionIcon,
-  Alert,
-  Box,
-  Button,
-  Center,
-  Group,
-  Loader,
-  NativeSelect,
-  NavLink,
-  Paper,
-  Progress,
-  Stack,
-  Table,
-  Text,
-  Title,
-  Tooltip,
-  UnstyledButton,
+    ActionIcon,
+    Alert,
+    Box,
+    Button,
+    Center,
+    Group,
+    Loader,
+    NativeSelect,
+    NavLink,
+    Paper,
+    Progress,
+    Stack,
+    Table,
+    Text,
+    Title,
+    Tooltip,
+    UnstyledButton,
 } from "@mantine/core";
 import {
-  IconCalendarMonth,
-  IconClipboardCheck,
-  IconExternalLink,
-  IconFilePlus,
-  IconFolderOpen,
-  IconPencil,
-  IconRefresh,
-  IconUpload,
+    IconCalendarMonth,
+    IconClipboardCheck,
+    IconExternalLink,
+    IconFilePlus,
+    IconFolderOpen,
+    IconPencil,
+    IconRefresh,
+    IconUpload,
 } from "@tabler/icons-react";
 import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type DragEvent,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type DragEvent,
 } from "react";
 import type {
-  AccountsArchive,
-  AccountsDocument,
-  AccountsPeriod,
-  ServiceYear,
+    AccountsArchive,
+    AccountsDocument,
+    AccountsPeriod,
+    ServiceYear,
 } from "../../backend/accounts/archive";
 import type {
-  ChecklistProgress,
-  MonthlyChecklist,
+    ChecklistProgress,
+    MonthlyChecklist,
 } from "../../backend/accounts/checklist";
 import type { ImportSelection } from "../../backend/accounts/import-files";
 import { AppLayout } from "../components/Layout";
 import {
-  ChecklistModelsDialog,
-  MonthlyChecklistDialog,
+    ChecklistModelsDialog,
+    MonthlyChecklistDialog,
 } from "../modules/accounts/Checklists";
 import { DocumentPreview } from "../modules/accounts/DocumentPreview";
 import { FileTypeIcon } from "../modules/accounts/FileTypeIcon";
@@ -160,7 +160,7 @@ function Documents({
   period: AccountsPeriod;
   refresh: number;
   checklistProgress?: ChecklistProgress;
-  onChecklistSaved: (checklist: MonthlyChecklist) => void;
+  onChecklistSaved: (checklist: MonthlyChecklist | null) => void;
 }) {
   const [documentRefresh, setDocumentRefresh] = useState(0);
   const result = useAccountsData<AccountsDocument[]>(
@@ -645,17 +645,20 @@ function YearArchive({
     );
   }
 
-  function saveProgress(month: string, checklist: MonthlyChecklist) {
+  function saveProgress(month: string, checklist: MonthlyChecklist | null) {
     setSavedProgress((previous) => ({
       refresh,
       entries: {
         ...(previous?.refresh === refresh ? previous.entries : {}),
-        [month]: {
-          state: "linked",
-          total: checklist.items.length,
-          resolved: checklist.items.filter(({ status }) => status !== "pending")
-            .length,
-        },
+        [month]: checklist
+          ? {
+              state: "linked",
+              total: checklist.items.length,
+              resolved: checklist.items.filter(
+                ({ status }) => status !== "pending",
+              ).length,
+            }
+          : { state: "unlinked" },
       },
     }));
   }

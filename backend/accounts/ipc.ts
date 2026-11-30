@@ -14,6 +14,7 @@ import {
   loadModels,
   loadYearChecklistProgress,
   saveModels,
+  unlinkChecklist,
   updateChecklist,
   type ChecklistModel,
   type ChecklistStatus,
@@ -137,7 +138,21 @@ export function registerAccountsHandlers() {
       month: string,
       name: string,
       revision: string | null,
-    ) => linkChecklist(await requireRoot(), year, month, name, revision),
+      checklistRevision?: string,
+    ) =>
+      linkChecklist(
+        await requireRoot(),
+        year,
+        month,
+        name,
+        revision,
+        checklistRevision,
+      ),
+  );
+  ipcMain.handle(
+    "accounts:unlink-checklist",
+    async (_event, year: string, month: string, revision: string) =>
+      unlinkChecklist(await requireRoot(), year, month, revision),
   );
   ipcMain.handle(
     "accounts:update-checklist",

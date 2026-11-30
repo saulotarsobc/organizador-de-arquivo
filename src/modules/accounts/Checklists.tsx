@@ -286,6 +286,10 @@ type MonthData =
   | { checklist: MonthlyChecklist }
   | { catalog: ChecklistModels; selected: string };
 
+type ChecklistAction =
+  | { kind: "unlink" }
+  | { kind: "replace"; catalog: ChecklistModels; selected: string };
+
 export function MonthlyChecklistDialog({
   year,
   month,
@@ -297,9 +301,11 @@ export function MonthlyChecklistDialog({
   year: string;
   month: string;
   label: string;
-  onSaved: (checklist: MonthlyChecklist) => void;
+  onSaved: (checklist: MonthlyChecklist | null) => void;
 }) {
   const [data, setData] = useState<MonthData>();
+  const [action, setAction] = useState<ChecklistAction>();
+  const [loadingModels, setLoadingModels] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
@@ -337,17 +343,53 @@ export function MonthlyChecklistDialog({
     };
   }, [errorText, month, reload, year]);
 
+  function reloadChecklist() {
+    setData(undefined);
+    setAction(undefined);
+    setError(undefined);
+    setLoading(true);
+    setReload((value) => value + 1);
+  }
+
+  async function chooseReplacement(currentModel: string) {
+    setLoadingModels(true);
+    setError(undefined);
+    try {
+      const catalog = await window.ipcRenderer.invoke<ChecklistModels>(
+        "accounts:checklist-models",
+      );
+      setAction({
+        kind: "replace",
+        catalog: {
+          ...catalog,
+          models: catalog.models.filter(({ name }) => name !== currentModel),
+        },
+        selected: "",
+      });
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setLoadingModels(false);
+    }
+  }
+
   async function save(channel: string, ...args: unknown[]) {
     setSaving(true);
     setError(undefined);
     try {
-      const checklist = await window.ipcRenderer.invoke<MonthlyChecklist>(
-        channel,
-        year,
-        month,
-        ...args,
-      );
-      setData({ checklist });
+      const checklist =
+        await window.ipcRenderer.invoke<MonthlyChecklist | null>(
+          channel,
+          year,
+          month,
+          ...args,
+        );
+      if (checklist) {
+        setData({ checklist });
+        setAction(undefined);
+      } else {
+        reloadChecklist();
+      }
       onSaved(checklist);
     } catch (failure) {
       setError(errorText(failure));
@@ -379,12 +421,8 @@ export function MonthlyChecklistDialog({
               <Button
                 variant="default"
                 size="xs"
-                onClick={() => {
-                  setData(undefined);
-                  setError(undefined);
-                  setLoading(true);
-                  setReload((value) => value + 1);
-                }}
+                disabled={saving || loadingModels}
+                onClick={reloadChecklist}
               >
                 Recarregar
               </Button>
@@ -423,7 +461,90 @@ export function MonthlyChecklistDialog({
             </Group>
           </>
         )}
-        {checklist && (
+        {checklist && action && (
+          <Stack gap="sm">
+            {action.kind === "unlink" ? (
+              <Alert color="orange" title="Desvincular checklist deste mês?">
+                O checklist e as marcações deste mês serão removidos. O modelo e
+                os demais arquivos serão mantidos.
+              </Alert>
+            ) : action.catalog.models.length ? (
+              <>
+                <Alert color="orange" title="Trocar o checklist deste mês">
+                  As marcações atuais serão apagadas. Os itens do novo modelo
+                  começarão como pendentes.
+                </Alert>
+                <NativeSelect
+                  label="Novo modelo de checklist"
+                  value={action.selected}
+                  disabled={saving}
+                  data={[
+                    {
+                      value: "",
+                      label: "Selecione outro modelo",
+                      disabled: true,
+                    },
+                    ...action.catalog.models.map(({ name }) => name),
+                  ]}
+                  onChange={(event) =>
+                    setAction({
+                      ...action,
+                      selected: event.currentTarget.value,
+                    })
+                  }
+                />
+              </>
+            ) : (
+              <Text size="sm">
+                Não há outro modelo disponível. Crie um em Gerenciar modelos de
+                checklist e volte a este mês para fazer a troca.
+              </Text>
+            )}
+            <Group justify="flex-end">
+              <Button
+                variant="default"
+                disabled={saving}
+                onClick={() => {
+                  setAction(undefined);
+                  setError(undefined);
+                }}
+              >
+                {action.kind === "replace" && !action.catalog.models.length
+                  ? "Voltar"
+                  : "Cancelar"}
+              </Button>
+              {action.kind === "unlink" ? (
+                <Button
+                  color="red"
+                  loading={saving}
+                  onClick={() =>
+                    void save("accounts:unlink-checklist", checklist.revision)
+                  }
+                >
+                  Confirmar desvínculo
+                </Button>
+              ) : (
+                action.catalog.models.length > 0 && (
+                  <Button
+                    loading={saving}
+                    disabled={!action.selected}
+                    onClick={() =>
+                      void save(
+                        "accounts:link-checklist",
+                        action.selected,
+                        action.catalog.revision,
+                        checklist.revision,
+                      )
+                    }
+                  >
+                    Confirmar troca
+                  </Button>
+                )
+              )}
+            </Group>
+          </Stack>
+        )}
+        {checklist && !action && (
           <>
             <Group justify="space-between">
               <Text size="sm" fw={600}>
@@ -439,6 +560,29 @@ export function MonthlyChecklistDialog({
               value={(100 * (total - pending)) / total}
               aria-label="Progresso da conferência"
             />
+            <Group gap="xs">
+              <Button
+                size="xs"
+                variant="light"
+                disabled={saving}
+                loading={loadingModels}
+                onClick={() => void chooseReplacement(checklist.model)}
+              >
+                Trocar modelo
+              </Button>
+              <Button
+                size="xs"
+                color="red"
+                variant="subtle"
+                disabled={saving || loadingModels}
+                onClick={() => {
+                  setError(undefined);
+                  setAction({ kind: "unlink" });
+                }}
+              >
+                Desvincular checklist
+              </Button>
+            </Group>
             <ul className={classes.monthlyItems}>
               {checklist.items.map(({ label: item, status }, index) => (
                 <li key={index} className={classes.monthlyItem}>
@@ -448,7 +592,7 @@ export function MonthlyChecklistDialog({
                   <ChecklistStatusControl
                     label={`Situação do item ${index + 1}: ${item}`}
                     value={status}
-                    saving={saving}
+                    saving={saving || loadingModels}
                     onChange={(nextStatus) =>
                       void save(
                         "accounts:update-checklist",

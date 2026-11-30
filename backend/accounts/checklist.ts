@@ -326,9 +326,14 @@ export function linkChecklist(
   month: string,
   modelName: string,
   revision: string | null,
+  checklistRevision?: string,
 ) {
   return serializeWrite(async () => {
     const file = await checklistPath(root, year, month);
+    const previous =
+      checklistRevision === undefined
+        ? null
+        : await readChecklistForChange(file, month, checklistRevision);
     const catalog = await loadModels(root);
     if (catalog.revision !== revision)
       throw new Error("Os modelos mudaram. Recarregue para escolher o modelo.");
@@ -338,8 +343,36 @@ export function linkChecklist(
       model: model.name,
       items: model.items.map((label) => ({ label, status: "pending" })),
     });
-    await saveMarkdown(file, content, null);
+    await saveMarkdown(file, content, previous);
     return parseChecklist(content, month);
+  });
+}
+
+async function readChecklistForChange(
+  file: string,
+  month: string,
+  revision: string,
+) {
+  const previous = await readMarkdown(file);
+  if (
+    previous === null ||
+    parseChecklist(previous, month).revision !== revision
+  )
+    throw new Error("O checklist mudou. Recarregue antes de continuar.");
+  return previous;
+}
+
+export function unlinkChecklist(
+  root: string,
+  year: string,
+  month: string,
+  revision: string,
+) {
+  return serializeWrite(async () => {
+    const file = await checklistPath(root, year, month);
+    await readChecklistForChange(file, month, revision);
+    await unlink(file);
+    return null;
   });
 }
 
