@@ -8,7 +8,6 @@ import {
   listServiceYears,
   type AccountsArchive,
 } from "./archive";
-import { readDocumentPreview } from "./preview";
 import {
   linkChecklist,
   loadChecklist,
@@ -19,6 +18,7 @@ import {
   type ChecklistModel,
   type ChecklistStatus,
 } from "./checklist";
+import { readDocumentPreview } from "./preview";
 import {
   applyNames,
   previewNames,
@@ -190,6 +190,30 @@ export function registerAccountsHandlers() {
       applying = false;
     }
   });
+  ipcMain.handle(
+    "accounts:open-folder",
+    async (_event, year: string, month?: string) => {
+      const root = await requireRoot();
+      let folder: string;
+      if (month === undefined) {
+        const serviceYear = (await listServiceYears(root)).find(
+          (item) => item.name === year,
+        );
+        if (!serviceYear)
+          throw new Error("Este ano de serviço não está disponível.");
+        folder = path.join(root, serviceYear.name);
+      } else {
+        const period = (await listPeriods(root, year)).find(
+          (item) => item.kind === "month" && item.name === month,
+        );
+        if (!period) throw new Error("A pasta deste mês não está disponível.");
+        folder = path.join(root, year, period.name);
+      }
+
+      const message = await shell.openPath(folder);
+      if (message) throw new Error("Não foi possível abrir a pasta.");
+    },
+  );
   ipcMain.handle(
     "accounts:open-document",
     async (_event, year: string, period: string, name: string) => {

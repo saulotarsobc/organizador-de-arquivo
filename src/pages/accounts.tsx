@@ -78,6 +78,29 @@ function errorText(error: unknown) {
   return message || "Não foi possível carregar as contas.";
 }
 
+function OpenFolderButton({
+  label,
+  size,
+  onClick,
+}: {
+  label: string;
+  size: number;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip label={label} position="bottom" openDelay={1000}>
+      <ActionIcon
+        size={size}
+        variant="default"
+        aria-label={label}
+        onClick={onClick}
+      >
+        <IconFolderOpen size={16} aria-hidden="true" />
+      </ActionIcon>
+    </Tooltip>
+  );
+}
+
 type LoadResult<T> = { data: T } | { error: string };
 
 function useAccountsData<T>(
@@ -173,6 +196,19 @@ function Documents({
     }
   }
 
+  async function openMonthFolder() {
+    setOpenError(undefined);
+    try {
+      await window.ipcRenderer.invoke<void>(
+        "accounts:open-folder",
+        year.name,
+        period.name,
+      );
+    } catch (error) {
+      setOpenError(errorText(error));
+    }
+  }
+
   const hasDocuments =
     result !== null && "data" in result && result.data.length > 0;
   const linkedChecklist =
@@ -191,9 +227,18 @@ function Documents({
       <Stack gap="md" className="accounts-panel-content">
         <Group justify="space-between">
           <div>
-            <Title order={2} size="h3">
-              {periodLabel(period)}
-            </Title>
+            <Group gap="xs" wrap="nowrap">
+              {period.kind === "month" && (
+                <OpenFolderButton
+                  label="Abrir pasta do mês"
+                  size={30}
+                  onClick={() => void openMonthFolder()}
+                />
+              )}
+              <Title order={2} size="h3">
+                {periodLabel(period)}
+              </Title>
+            </Group>
             <Text size="sm" c="dimmed">
               {year.name}
             </Text>
@@ -431,6 +476,7 @@ function YearArchive({
     year.name,
   );
   const [periodName, setPeriodName] = useState<string>();
+  const [openError, setOpenError] = useState<string>();
   const progressResult = useAccountsData<Record<string, ChecklistProgress>>(
     "accounts:checklist-progress",
     refresh,
@@ -448,6 +494,15 @@ function YearArchive({
 
   const months = periods.filter(({ kind }) => kind === "month");
   const audits = periods.filter(({ kind }) => kind === "audit");
+
+  async function openYearFolder() {
+    setOpenError(undefined);
+    try {
+      await window.ipcRenderer.invoke<void>("accounts:open-folder", year.name);
+    } catch (error) {
+      setOpenError(errorText(error));
+    }
+  }
 
   function monthProgress(name: string) {
     return (
@@ -479,15 +534,24 @@ function YearArchive({
     <div className="accounts-grid">
       <Paper withBorder py="md" px="sm" className="accounts-panel">
         <Stack gap="md" className="accounts-panel-content">
-          <NativeSelect
-            label="Ano de serviço"
-            value={year.name}
-            onChange={(event) => onYearChange(event.currentTarget.value)}
-            data={years.map((item) => ({
-              value: item.name,
-              label: String(item.year),
-            }))}
-          />
+          <Group gap="xs" align="flex-end" wrap="nowrap">
+            <NativeSelect
+              flex={1}
+              label="Ano de serviço"
+              value={year.name}
+              onChange={(event) => onYearChange(event.currentTarget.value)}
+              data={years.map((item) => ({
+                value: item.name,
+                label: String(item.year),
+              }))}
+            />
+            <OpenFolderButton
+              label="Abrir pasta do ano"
+              size={36}
+              onClick={() => void openYearFolder()}
+            />
+          </Group>
+          {openError && <Alert color="red">{openError}</Alert>}
           <Text size="xs" c="dimmed">
             Setembro de {year.year - 1} a agosto de {year.year}
           </Text>
