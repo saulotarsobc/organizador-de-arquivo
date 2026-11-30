@@ -102,7 +102,7 @@
 .accounts-month-progress {
   display: grid;
   gap: 1px;
-  min-width: 29px;
+  min-width: 25px;
   text-align: center;
   color: var(--mantine-color-dimmed);
   font-size: 0.65rem;
@@ -111,6 +111,43 @@
 
 .accounts-month-progress-placeholder {
   min-width: 0;
+}
+
+.accounts-checklist-action {
+  width: auto;
+  padding-inline: 10px;
+}
+
+.accounts-checklist-action-progress {
+  display: grid;
+  gap: 3px;
+  min-width: 58px;
+  margin-inline-start: 6px;
+  text-align: center;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.accounts-checklist-action-track {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--mantine-color-default-border);
+}
+
+.accounts-checklist-action-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mantine-primary-color-filled);
+}
+
+.accounts-checklist-action-progress[data-complete]
+  .accounts-checklist-action-track
+  > span {
+  background: var(--mantine-color-teal-filled);
 }
 
 .accounts-name-wrap {

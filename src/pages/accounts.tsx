@@ -37,14 +37,14 @@ import type {
   MonthlyChecklist,
 } from "../../backend/accounts/checklist";
 import { AppLayout } from "../components/Layout";
-import type { UpdateStatus } from "../types/update";
-import { OrganizeNames } from "../modules/accounts/OrganizeNames";
-import { DocumentPreview } from "../modules/accounts/DocumentPreview";
-import { FileTypeIcon } from "../modules/accounts/FileTypeIcon";
 import {
   ChecklistModelsDialog,
   MonthlyChecklistDialog,
 } from "../modules/accounts/Checklists";
+import { DocumentPreview } from "../modules/accounts/DocumentPreview";
+import { FileTypeIcon } from "../modules/accounts/FileTypeIcon";
+import { OrganizeNames } from "../modules/accounts/OrganizeNames";
+import type { UpdateStatus } from "../types/update";
 import "./accounts.css";
 
 const date = new Date();
@@ -116,11 +116,13 @@ function Documents({
   year,
   period,
   refresh,
+  checklistProgress,
   onChecklistSaved,
 }: {
   year: ServiceYear;
   period: AccountsPeriod;
   refresh: number;
+  checklistProgress?: ChecklistProgress;
   onChecklistSaved: (checklist: MonthlyChecklist) => void;
 }) {
   const [nameRefresh, setNameRefresh] = useState(0);
@@ -155,6 +157,17 @@ function Documents({
 
   const hasDocuments =
     result !== null && "data" in result && result.data.length > 0;
+  const linkedChecklist =
+    checklistProgress?.state === "linked" ? checklistProgress : undefined;
+  const checklistComplete =
+    linkedChecklist && linkedChecklist.resolved === linkedChecklist.total;
+  const checklistStatus = linkedChecklist
+    ? `${linkedChecklist.resolved} de ${linkedChecklist.total} itens resolvidos${checklistComplete ? ", pronto para fechar" : ""}`
+    : progressLabel(checklistProgress);
+  const checklistLabel = checklistStatus
+    ? `Checklist do mês, ${checklistStatus}`
+    : "Checklist do mês";
+
   return (
     <Paper withBorder p="lg" className="accounts-panel">
       <Stack gap="md" className="accounts-panel-content">
@@ -170,17 +183,38 @@ function Documents({
           <Group gap="xs">
             {period.kind === "month" && (
               <Tooltip
-                label="Checklist do mês"
+                label={checklistLabel}
                 position="bottom"
                 openDelay={1000}
               >
                 <ActionIcon
                   size={30}
                   variant="default"
-                  aria-label="Checklist do mês"
+                  className={
+                    linkedChecklist ? "accounts-checklist-action" : undefined
+                  }
+                  aria-label={checklistLabel}
                   onClick={() => setChecking(true)}
                 >
                   <IconClipboardCheck size={16} aria-hidden="true" />
+                  {linkedChecklist && (
+                    <span
+                      className="accounts-checklist-action-progress"
+                      data-complete={checklistComplete || undefined}
+                      aria-hidden="true"
+                    >
+                      {linkedChecklist.resolved}/{linkedChecklist.total}
+                      <span className="accounts-checklist-action-track">
+                        <span
+                          style={{
+                            width: checklistComplete
+                              ? "100%"
+                              : `${(100 * linkedChecklist.resolved) / linkedChecklist.total}%`,
+                          }}
+                        />
+                      </span>
+                    </span>
+                  )}
                 </ActionIcon>
               </Tooltip>
             )}
@@ -570,6 +604,7 @@ function YearArchive({
           year={year}
           period={active}
           refresh={refresh}
+          checklistProgress={monthProgress(active.name)}
           onChecklistSaved={(checklist) => saveProgress(active.name, checklist)}
         />
       ) : (
