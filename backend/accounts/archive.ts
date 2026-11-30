@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
+import { documentTypes } from "../../src/modules/accounts/document-types";
 
 export interface ServiceYear {
   name: string;
@@ -103,6 +104,17 @@ export function isDocumentName(name: string): boolean {
 }
 
 function suggestType(name: string): string | null {
+  const prefix = name.split(" - ", 1)[0].toLowerCase();
+  const explicitType = documentTypes.find(
+    (type) => type.toLowerCase() === prefix,
+  );
+  if (explicitType) return explicitType;
+  if (
+    /(?:^|[^\p{L}\p{N}])(?:NF-?e?|notas?[ -]fisca(?:l|is))(?=$|[^\p{L}\p{N}])/iu.test(
+      name,
+    )
+  )
+    return "NF";
   if (/\bS[\s-]*24\b/i.test(name)) return "S-24";
   if (/\bS[\s-]*26\b/i.test(name)) return "Folha de Contas (S-26)";
   if (/\bS[\s-]*30\b/i.test(name)) return "Relatório mensal (S-30)";

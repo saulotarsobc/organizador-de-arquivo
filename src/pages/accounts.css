@@ -21,6 +21,34 @@
   height: 100%;
 }
 
+.accounts-drop-panel {
+  position: relative;
+}
+
+.accounts-drop-panel > .accounts-panel-content {
+  isolation: isolate;
+}
+
+.accounts-drop-overlay {
+  position: absolute;
+  inset: var(--mantine-spacing-xs);
+  z-index: 2;
+  pointer-events: none;
+  border: 2px dashed var(--mantine-primary-color-filled);
+  border-radius: var(--mantine-radius-md);
+  background: color-mix(
+    in srgb,
+    var(--mantine-color-body) 94%,
+    var(--mantine-primary-color-filled)
+  );
+  color: var(--mantine-color-text);
+  text-align: center;
+}
+
+.accounts-drop-overlay svg {
+  color: var(--mantine-primary-color-filled);
+}
+
 .accounts-scroll {
   min-height: 0;
   overflow: auto;

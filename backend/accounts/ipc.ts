@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { randomUUID } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { lstat, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   listDocuments,
@@ -18,6 +18,12 @@ import {
   type ChecklistModel,
   type ChecklistStatus,
 } from "./checklist";
+import {
+  describeImport,
+  importDirectory,
+  importFiles,
+  type ImportDraft,
+} from "./import-files";
 import { readDocumentPreview } from "./preview";
 import {
   applyNames,
@@ -47,6 +53,18 @@ async function requireRoot() {
 }
 
 export function registerAccountsHandlers() {
+  const imports = new Map<
+    number,
+    {
+      id: string;
+      root: string;
+      year: string;
+      period: string;
+      sources: Map<number, string>;
+      busy: boolean;
+    }
+  >();
+  const importWindows = new WeakSet<Electron.WebContents>();
   const reviews = new Map<
     number,
     {
@@ -86,6 +104,7 @@ export function registerAccountsHandlers() {
         );
       }
       reviews.delete(event.sender.id);
+      imports.delete(event.sender.id);
       await writeFile(configurationPath(), root, "utf8");
       return { root, years };
     },
@@ -143,6 +162,115 @@ export function registerAccountsHandlers() {
     "accounts:documents",
     async (_event, year: string, period: string) =>
       listDocuments(await requireRoot(), year, period),
+  );
+  function importSelection(
+    sender: Electron.WebContents,
+    root: string,
+    year: string,
+    period: string,
+    filePaths: string[],
+  ) {
+    if (sender.isDestroyed())
+      throw new Error("Selecione os arquivos novamente.");
+    const id = randomUUID();
+    imports.set(sender.id, {
+      id,
+      root,
+      year,
+      period,
+      busy: false,
+      sources: new Map(filePaths.map((source, index) => [index, source])),
+    });
+    if (!importWindows.has(sender)) {
+      importWindows.add(sender);
+      const senderId = sender.id;
+      sender.once("destroyed", () => imports.delete(senderId));
+    }
+    return { id, files: filePaths.map(describeImport) };
+  }
+
+  ipcMain.handle(
+    "accounts:choose-import-files",
+    async (event, year: string, period: string) => {
+      const sender = event.sender;
+      const window = BrowserWindow.fromWebContents(sender);
+      if (!window) return null;
+      const root = await requireRoot();
+      await importDirectory(root, year, period);
+      const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+        title: "Selecionar arquivos para adicionar",
+        properties: ["openFile", "multiSelections", "dontAddToRecent"],
+      });
+      if (canceled || !filePaths.length || sender.isDestroyed()) return null;
+      if (root !== (await requireRoot()))
+        throw new Error(
+          "A pasta de contas mudou. Selecione os arquivos novamente.",
+        );
+      return importSelection(sender, root, year, period, filePaths);
+    },
+  );
+
+  ipcMain.handle(
+    "accounts:accept-dropped-files",
+    async (event, year: string, period: string, filePaths: string[]) => {
+      if (
+        !Array.isArray(filePaths) ||
+        !filePaths.length ||
+        filePaths.some(
+          (filePath) =>
+            typeof filePath !== "string" || !path.isAbsolute(filePath),
+        )
+      )
+        throw new Error(
+          "Arraste os arquivos diretamente do Explorador de Arquivos.",
+        );
+      const root = await requireRoot();
+      await importDirectory(root, year, period);
+      const paths = [...new Set(filePaths)];
+      const items = await Promise.all(
+        paths.map((filePath) => lstat(filePath).catch(() => null)),
+      );
+      if (items.some((item) => !item?.isFile()))
+        throw new Error(
+          "Solte apenas arquivos que estejam acessíveis no Explorador de Arquivos.",
+        );
+      return importSelection(event.sender, root, year, period, paths);
+    },
+  );
+  ipcMain.handle("accounts:cancel-import", (event, id: string) => {
+    const selection = imports.get(event.sender.id);
+    if (selection?.id === id && !selection.busy)
+      imports.delete(event.sender.id);
+  });
+  ipcMain.handle(
+    "accounts:save-import",
+    async (event, id: string, drafts: ImportDraft[]) => {
+      const senderId = event.sender.id;
+      const selection = imports.get(senderId);
+      if (!selection || selection.id !== id)
+        throw new Error("Selecione os arquivos novamente.");
+      if (selection.busy)
+        throw new Error("Já estamos copiando os arquivos selecionados.");
+      selection.busy = true;
+      try {
+        if (selection.root !== (await requireRoot()))
+          throw new Error(
+            "A pasta de contas mudou. Selecione os arquivos novamente.",
+          );
+        const directory = await importDirectory(
+          selection.root,
+          selection.year,
+          selection.period,
+        );
+        const result = await importFiles(directory, selection.sources, drafts);
+        for (const fileId of result.saved) selection.sources.delete(fileId);
+        if (!result.issues.length && imports.get(senderId) === selection)
+          imports.delete(senderId);
+        return result;
+      } finally {
+        selection.busy = false;
+      }
+    },
   );
   ipcMain.handle(
     "accounts:preview-document",

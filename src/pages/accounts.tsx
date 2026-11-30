@@ -21,11 +21,19 @@ import {
   IconCalendarMonth,
   IconClipboardCheck,
   IconExternalLink,
+  IconFilePlus,
   IconFolderOpen,
   IconPencil,
   IconRefresh,
+  IconUpload,
 } from "@tabler/icons-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react";
 import type {
   AccountsArchive,
   AccountsDocument,
@@ -36,6 +44,7 @@ import type {
   ChecklistProgress,
   MonthlyChecklist,
 } from "../../backend/accounts/checklist";
+import type { ImportSelection } from "../../backend/accounts/import-files";
 import { AppLayout } from "../components/Layout";
 import {
   ChecklistModelsDialog,
@@ -43,6 +52,7 @@ import {
 } from "../modules/accounts/Checklists";
 import { DocumentPreview } from "../modules/accounts/DocumentPreview";
 import { FileTypeIcon } from "../modules/accounts/FileTypeIcon";
+import { ImportFiles } from "../modules/accounts/ImportFiles";
 import { OrganizeNames } from "../modules/accounts/OrganizeNames";
 import type { UpdateStatus } from "../types/update";
 import "./accounts.css";
@@ -103,6 +113,10 @@ function OpenFolderButton({
 
 type LoadResult<T> = { data: T } | { error: string };
 
+function isFileDrag(event: DragEvent | globalThis.DragEvent) {
+  return event.dataTransfer?.types.includes("Files") ?? false;
+}
+
 function useAccountsData<T>(
   channel: string,
   refresh: number,
@@ -148,18 +162,29 @@ function Documents({
   checklistProgress?: ChecklistProgress;
   onChecklistSaved: (checklist: MonthlyChecklist) => void;
 }) {
-  const [nameRefresh, setNameRefresh] = useState(0);
+  const [documentRefresh, setDocumentRefresh] = useState(0);
   const result = useAccountsData<AccountsDocument[]>(
     "accounts:documents",
-    refresh + nameRefresh,
+    refresh + documentRefresh,
     year.name,
     period.name,
   );
   const [organizing, setOrganizing] = useState(false);
+  const [choosingFiles, setChoosingFiles] = useState(false);
+  const [importSelection, setImportSelection] = useState<ImportSelection>();
+  const [imported, setImported] = useState(0);
+  const [draggingFiles, setDraggingFiles] = useState(false);
   const [checking, setChecking] = useState(false);
   const [previewName, setPreviewName] = useState<string>();
   const [openError, setOpenError] = useState<string>();
   const resultsRef = useRef<HTMLDivElement>(null);
+  const dragDepth = useRef(0);
+  const canDropFiles =
+    !choosingFiles &&
+    !importSelection &&
+    !organizing &&
+    !checking &&
+    !previewName;
 
   useLayoutEffect(() => {
     if (
@@ -209,6 +234,30 @@ function Documents({
     }
   }
 
+  async function chooseImportFiles(files?: File[]) {
+    setOpenError(undefined);
+    setImported(0);
+    setChoosingFiles(true);
+    try {
+      const selection = files
+        ? await window.ipcRenderer.selectDroppedFiles(
+            files,
+            year.name,
+            period.name,
+          )
+        : await window.ipcRenderer.invoke<ImportSelection | null>(
+            "accounts:choose-import-files",
+            year.name,
+            period.name,
+          );
+      if (selection) setImportSelection(selection);
+    } catch (error) {
+      setOpenError(errorText(error));
+    } finally {
+      setChoosingFiles(false);
+    }
+  }
+
   const hasDocuments =
     result !== null && "data" in result && result.data.length > 0;
   const linkedChecklist =
@@ -223,7 +272,33 @@ function Documents({
     : "Checklist do mês";
 
   return (
-    <Paper withBorder p="lg" className="accounts-panel">
+    <Paper
+      withBorder
+      p="lg"
+      className="accounts-panel accounts-drop-panel"
+      onDragEnter={(event) => {
+        if (!isFileDrag(event) || !canDropFiles) return;
+        dragDepth.current++;
+        setDraggingFiles(true);
+      }}
+      onDragOver={(event) => {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = canDropFiles ? "copy" : "none";
+      }}
+      onDragLeave={() => {
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (!dragDepth.current) setDraggingFiles(false);
+      }}
+      onDrop={(event) => {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        dragDepth.current = 0;
+        setDraggingFiles(false);
+        const files = Array.from(event.dataTransfer.files);
+        if (canDropFiles && files.length) void chooseImportFiles(files);
+      }}
+    >
       <Stack gap="md" className="accounts-panel-content">
         <Group justify="space-between">
           <div>
@@ -241,6 +316,9 @@ function Documents({
             </Group>
             <Text size="sm" c="dimmed">
               {year.name}
+            </Text>
+            <Text size="xs" c="dimmed" mt={4}>
+              Você também pode arrastar arquivos para cá.
             </Text>
           </div>
           <Group gap="xs">
@@ -281,6 +359,21 @@ function Documents({
                 </ActionIcon>
               </Tooltip>
             )}
+            <Tooltip
+              label="Adicionar arquivos"
+              position="bottom"
+              openDelay={1000}
+            >
+              <ActionIcon
+                size={30}
+                variant="default"
+                aria-label="Adicionar arquivos"
+                onClick={() => void chooseImportFiles()}
+                loading={choosingFiles}
+              >
+                <IconFilePlus size={16} aria-hidden="true" />
+              </ActionIcon>
+            </Tooltip>
             {hasDocuments && period.kind === "month" && (
               <Tooltip
                 label="Organizar nomes"
@@ -300,6 +393,13 @@ function Documents({
           </Group>
         </Group>
         {openError && <Alert color="red">{openError}</Alert>}
+        {imported > 0 && (
+          <Alert color="green" role="status">
+            {imported === 1
+              ? "1 arquivo adicionado à pasta."
+              : `${imported} arquivos adicionados à pasta.`}
+          </Alert>
+        )}
         {!result ? (
           <div className="accounts-documents-loading">
             <Loading />
@@ -400,6 +500,36 @@ function Documents({
           </Table.ScrollContainer>
         )}
       </Stack>
+      {draggingFiles && canDropFiles && (
+        <Center className="accounts-drop-overlay" aria-hidden="true">
+          <Stack align="center" gap="xs">
+            <IconUpload size={32} stroke={1.7} />
+            <Text fw={700} size="lg">
+              Solte aqui para adicionar
+            </Text>
+            <Text size="sm" c="dimmed">
+              Você poderá revisar os nomes antes de salvar.
+            </Text>
+          </Stack>
+        </Center>
+      )}
+      {importSelection && (
+        <ImportFiles
+          selection={importSelection}
+          destination={`${periodLabel(period)} · ${year.name}`}
+          errorText={errorText}
+          onClose={() => {
+            setImportSelection(undefined);
+            void window.ipcRenderer
+              .invoke("accounts:cancel-import", importSelection.id)
+              .catch(() => {});
+          }}
+          onSaved={(count) => {
+            setImported((previous) => previous + count);
+            setDocumentRefresh((previous) => previous + 1);
+          }}
+        />
+      )}
       {checking && (
         <MonthlyChecklistDialog
           year={year.name}
@@ -428,7 +558,7 @@ function Documents({
           month={period.name}
           label={periodLabel(period)}
           onClose={() => setOrganizing(false)}
-          onChanged={() => setNameRefresh((value) => value + 1)}
+          onChanged={() => setDocumentRefresh((value) => value + 1)}
           openExternally={openExternally}
           errorText={errorText}
         />
@@ -716,6 +846,18 @@ export function AccountsPage({
   const [refresh, setRefresh] = useState(0);
   const [preferredYear, setPreferredYear] = useState<string>();
   const [managingModels, setManagingModels] = useState(false);
+
+  useEffect(() => {
+    function preventFileNavigation(event: globalThis.DragEvent) {
+      if (isFileDrag(event)) event.preventDefault();
+    }
+    window.addEventListener("dragover", preventFileNavigation);
+    window.addEventListener("drop", preventFileNavigation);
+    return () => {
+      window.removeEventListener("dragover", preventFileNavigation);
+      window.removeEventListener("drop", preventFileNavigation);
+    };
+  }, []);
 
   useEffect(() => {
     if (!window.ipcRenderer) return;
