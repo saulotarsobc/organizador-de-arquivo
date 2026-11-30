@@ -2,5 +2,6 @@
 /out
 /dist
 /.env
-electron-builder.json
+/electron-builder.json
 /electron-builder.env
+/doc/*.pdf
