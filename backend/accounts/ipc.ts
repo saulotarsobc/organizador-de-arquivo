@@ -335,10 +335,10 @@ export function registerAccountsHandlers() {
   });
   ipcMain.handle(
     "accounts:open-folder",
-    async (_event, year: string, month?: string) => {
+    async (_event, year: string, periodName?: string) => {
       const root = await requireRoot();
       let folder: string;
-      if (month === undefined) {
+      if (periodName === undefined) {
         const serviceYear = (await listServiceYears(root)).find(
           (item) => item.name === year,
         );
@@ -347,9 +347,9 @@ export function registerAccountsHandlers() {
         folder = path.join(root, serviceYear.name);
       } else {
         const period = (await listPeriods(root, year)).find(
-          (item) => item.kind === "month" && item.name === month,
+          (item) => item.name === periodName,
         );
-        if (!period) throw new Error("A pasta deste mês não está disponível.");
+        if (!period) throw new Error("Esta pasta não está disponível.");
         folder = path.join(root, year, period.name);
       }
 
