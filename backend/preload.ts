@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 const droppedFilesChannel = "accounts:accept-dropped-files";
+const periodChangedChannel = "accounts:period-changed";
+let nextPeriodWatch = 0;
 
 contextBridge.exposeInMainWorld("ipcRenderer", {
   on(...args: Parameters<typeof ipcRenderer.on>) {
@@ -30,6 +32,27 @@ contextBridge.exposeInMainWorld("ipcRenderer", {
         "Arraste os arquivos diretamente do Explorador de Arquivos.",
       );
     return ipcRenderer.invoke(droppedFilesChannel, year, period, filePaths);
+  },
+  watchPeriod(year: string, period: string, onChanged: () => void) {
+    const id = ++nextPeriodWatch;
+    let active = true;
+    function onEvent(_event: Electron.IpcRendererEvent, watchId: number) {
+      if (active && watchId === id) onChanged();
+    }
+
+    ipcRenderer.on(periodChangedChannel, onEvent);
+    void ipcRenderer.invoke("accounts:watch-period", id, year, period).then(
+      () => {
+        // Catch changes between the initial listing and watcher startup.
+        if (active) onChanged();
+      },
+      () => {}, // Periodic checks still run if native watching is unavailable.
+    );
+    return () => {
+      active = false;
+      ipcRenderer.removeListener(periodChangedChannel, onEvent);
+      void ipcRenderer.invoke("accounts:unwatch-period", id).catch(() => {});
+    };
   },
 });
 

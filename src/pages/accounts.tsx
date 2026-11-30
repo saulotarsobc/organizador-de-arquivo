@@ -141,6 +141,73 @@ function useAccountsData<T>(
   return result;
 }
 
+function usePeriodDocuments(year: string, period: string, refresh: number) {
+  const [result, setResult] = useState<LoadResult<AccountsDocument[]> | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let active = true;
+    let loading = false;
+    let pending = false;
+
+    async function reload() {
+      if (!active) return;
+      if (loading) {
+        pending = true;
+        return;
+      }
+      loading = true;
+      do {
+        pending = false;
+        try {
+          const data = await window.ipcRenderer.invoke<AccountsDocument[]>(
+            "accounts:documents",
+            year,
+            period,
+          );
+          // Document rows are derived from their filenames. Keep the same
+          // result if nothing visible changed, so the table doesn't animate.
+          if (active)
+            setResult((previous) =>
+              previous &&
+              "data" in previous &&
+              previous.data.length === data.length &&
+              previous.data.every(
+                (item, index) => item.name === data[index].name,
+              )
+                ? previous
+                : { data },
+            );
+        } catch (error) {
+          if (active) {
+            const message = errorText(error);
+            setResult((previous) =>
+              previous && "error" in previous && previous.error === message
+                ? previous
+                : { error: message },
+            );
+          }
+        }
+      } while (active && pending);
+      loading = false;
+    }
+
+    const update = () => void reload();
+    const unwatch = window.ipcRenderer.watchPeriod(year, period, update);
+    // Some virtual or network drives can miss native filesystem events.
+    const timer = window.setInterval(update, 10_000);
+    update();
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      unwatch();
+    };
+  }, [year, period, refresh]);
+
+  return result;
+}
+
 function Loading() {
   return (
     <Center mih={100}>
@@ -163,13 +230,12 @@ function Documents({
   onChecklistSaved: (checklist: MonthlyChecklist | null) => void;
 }) {
   const [documentRefresh, setDocumentRefresh] = useState(0);
-  const result = useAccountsData<AccountsDocument[]>(
-    "accounts:documents",
-    refresh + documentRefresh,
+  const result = usePeriodDocuments(
     year.name,
     period.name,
+    refresh + documentRefresh,
   );
-  const [organizing, setOrganizing] = useState(false);
+  const [organizing, setOrganizing] = useState<AccountsDocument[]>();
   const [choosingFiles, setChoosingFiles] = useState(false);
   const [importSelection, setImportSelection] = useState<ImportSelection>();
   const [imported, setImported] = useState(0);
@@ -258,8 +324,7 @@ function Documents({
     }
   }
 
-  const hasDocuments =
-    result !== null && "data" in result && result.data.length > 0;
+  const documents = result && "data" in result ? result.data : undefined;
   const linkedChecklist =
     checklistProgress?.state === "linked" ? checklistProgress : undefined;
   const checklistComplete =
@@ -376,7 +441,7 @@ function Documents({
                 <IconFilePlus size={16} aria-hidden="true" />
               </ActionIcon>
             </Tooltip>
-            {hasDocuments && period.kind === "month" && (
+            {!!documents?.length && period.kind === "month" && (
               <Tooltip
                 label="Organizar nomes"
                 position="bottom"
@@ -386,7 +451,7 @@ function Documents({
                   size={30}
                   variant="default"
                   aria-label="Organizar nomes"
-                  onClick={() => setOrganizing(true)}
+                  onClick={() => setOrganizing(documents)}
                 >
                   <IconPencil size={16} aria-hidden="true" />
                 </ActionIcon>
@@ -553,13 +618,13 @@ function Documents({
           errorText={errorText}
         />
       )}
-      {organizing && result && "data" in result && (
+      {organizing && (
         <OrganizeNames
-          documents={result.data}
+          documents={organizing}
           year={year.name}
           month={period.name}
           label={periodLabel(period)}
-          onClose={() => setOrganizing(false)}
+          onClose={() => setOrganizing(undefined)}
           onChanged={() => setDocumentRefresh((value) => value + 1)}
           openExternally={openExternally}
           errorText={errorText}

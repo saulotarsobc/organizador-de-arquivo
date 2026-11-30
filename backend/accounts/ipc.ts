@@ -32,6 +32,7 @@ import {
   type NameChange,
   type NameDraft,
 } from "./rename";
+import { watchPeriodDirectory } from "./watch-period";
 
 function configurationPath() {
   return path.join(app.getPath("userData"), "accounts-directory.txt");
@@ -54,6 +55,10 @@ async function requireRoot() {
 }
 
 export function registerAccountsHandlers() {
+  const periodWatches = new Map<
+    Electron.WebContents,
+    { id: number; stop: () => void }
+  >();
   const imports = new Map<
     number,
     {
@@ -178,6 +183,59 @@ export function registerAccountsHandlers() {
     async (_event, year: string, period: string) =>
       listDocuments(await requireRoot(), year, period),
   );
+  ipcMain.handle(
+    "accounts:watch-period",
+    async ({ sender }, id: number, year: string, period: string) => {
+      if (sender.isDestroyed()) return;
+      periodWatches.get(sender)?.stop();
+      let closeWatch: (() => void) | undefined;
+      const subscription = { id, stop };
+
+      function stop() {
+        periodWatches.delete(sender);
+        sender.off("destroyed", stop);
+        sender.off("render-process-gone", stop);
+        sender.off("did-start-navigation", onNavigation);
+        closeWatch?.();
+      }
+
+      function onNavigation(details: {
+        isMainFrame: boolean;
+        isSameDocument: boolean;
+      }) {
+        if (details.isMainFrame && !details.isSameDocument) stop();
+      }
+
+      periodWatches.set(sender, subscription);
+      sender.once("destroyed", stop);
+      sender.once("render-process-gone", stop);
+      sender.on("did-start-navigation", onNavigation);
+      try {
+        const directory = await importDirectory(
+          await requireRoot(),
+          year,
+          period,
+        );
+        // The view may have closed or changed while resolving the directory.
+        if (periodWatches.get(sender) !== subscription) return;
+        closeWatch = watchPeriodDirectory(directory, () => {
+          if (
+            !sender.isDestroyed() &&
+            periodWatches.get(sender) === subscription
+          )
+            sender.send("accounts:period-changed", id);
+        });
+      } catch (error) {
+        if (periodWatches.get(sender) === subscription) stop();
+        throw error;
+      }
+    },
+  );
+  ipcMain.handle("accounts:unwatch-period", ({ sender }, id: number) => {
+    const subscription = periodWatches.get(sender);
+    if (subscription?.id === id) subscription.stop();
+  });
+
   function importSelection(
     sender: Electron.WebContents,
     root: string,

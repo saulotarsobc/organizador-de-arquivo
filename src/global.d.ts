@@ -20,6 +20,11 @@ declare global {
         year: string,
         period: string,
       ): Promise<ImportSelection>;
+      watchPeriod(
+        year: string,
+        period: string,
+        onChanged: () => void,
+      ): () => void;
     };
   }
 }
