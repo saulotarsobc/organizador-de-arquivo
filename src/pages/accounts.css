@@ -91,7 +91,7 @@
   color: var(--mantine-color-text);
 }
 
-.accounts-period-link[data-active] .mantine-NavLink-label {
+.accounts-audit-link[data-active] .mantine-NavLink-label {
   font-weight: 600;
 }
 
