@@ -1,13 +1,13 @@
 {
   "name": "organizador-de-arquivo",
   "displayName": "Organizador de Arquivo",
-  "description": "Electron + Vite + React",
+  "description": "Aplicativo desktop para organizar e consultar os arquivos da congregação.",
   "private": false,
   "version": "0.0.4",
   "license": "MIT",
   "author": {
     "name": "Saulo Costa",
-    "email": "saulotarsobc+electronvite@gmail.com"
+    "email": "saulotarsobc@gmail.com"
   },
   "type": "module",
   "main": "dist/backend/main.js",
@@ -17,7 +17,8 @@
     "build": "tsc && vite build",
     "lint": "eslint . --ext .ts,.tsx",
     "postinstall": "electron-builder install-app-deps",
-    "update-readme": "tsx scripts/update-readme.js",
+    "test": "node --import tsx --test \"backend/accounts/*.test.ts\"",
+    "update-readme": "tsx scripts/update-readme.ts",
     "generate-electron-builder": "tsx scripts/generate-electron-builder.ts",
     "dist:prepare": "npm run generate-electron-builder && npm run build",
     "dist": "npm run dist:prepare && electron-builder",
@@ -61,10 +62,10 @@
     "vite-plugin-electron-renderer": "^1.0.0"
   },
   "keywords": [
-    "electron",
-    "vite",
-    "react",
-    "electron-builder"
+    "congregacao",
+    "arquivos",
+    "contas",
+    "electron"
   ],
   "browserslist": [
     "Electron >= 42"

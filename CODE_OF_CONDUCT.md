@@ -16,4 +16,4 @@ Harassment, discrimination, personal attacks, threats, and sharing someone else'
 
 This code applies to all project spaces and to public interactions where someone represents the project. The maintainer may remove comments, close contributions, or restrict participation when this code is violated.
 
-Report concerns privately to [saulotarsobc+electronvite@gmail.com](mailto:saulotarsobc+electronvite@gmail.com). Include relevant links or context if you can. Reports will be reviewed discreetly; information will be shared only as needed to address the concern.
+Report concerns privately to [saulotarsobc@gmail.com](mailto:saulotarsobc@gmail.com). Include relevant links or context if you can. Reports will be reviewed discreetly; information will be shared only as needed to address the concern.

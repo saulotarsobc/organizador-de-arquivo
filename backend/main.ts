@@ -3,7 +3,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { displayName } from "../package.json";
 import { registerAccountsHandlers } from "./accounts/ipc";
-import { registerIpcHandlers } from "./utils/ipc";
 import { createAppMenu } from "./utils/menu";
 import { registerUpdateHandlers, setupAutoUpdater } from "./utils/updater";
 
@@ -79,7 +78,6 @@ function createWindow() {
 }
 
 app.on("ready", () => {
-  registerIpcHandlers();
   registerAccountsHandlers();
   registerUpdateHandlers();
   createWindow();

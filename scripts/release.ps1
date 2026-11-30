@@ -182,8 +182,7 @@ try {
     # =======================================================================
     Write-Step '3/8  Running the checks'
 
-    # There is no test suite in this boilerplate, so the type check and the
-    # linter are what stands between a typo and a published installer.
+    # Check types and lint before tagging and packaging the release.
     if ($SkipChecks) {
         Write-Warn 'Skipped by -SkipChecks.'
     }

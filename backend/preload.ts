@@ -55,5 +55,3 @@ contextBridge.exposeInMainWorld("ipcRenderer", {
     };
   },
 });
-
-console.log("preload here!");

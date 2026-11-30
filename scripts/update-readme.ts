@@ -1,85 +1,40 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dependencies, devDependencies, engines } from "../package.json";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
+const technologies = [
+  ["Mantine", dependencies["@mantine/core"], "339AF0", "mantine"],
+  ["Node.js", engines.node, "44883E", "nodedotjs"],
+  ["Electron", devDependencies.electron, "E73D2F", "electron"],
+  [
+    "Electron Builder",
+    devDependencies["electron-builder"],
+    "blue",
+    "electronbuilder",
+  ],
+  ["TypeScript", devDependencies.typescript, "blue", "typescript"],
+  ["React", dependencies.react, "61DAFB", "react"],
+  ["Vite", devDependencies.vite, "9135FF", "vite"],
+];
 
-const packageJsonPath = join(__dirname, "../package.json");
-const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf-8"));
-const nodeVersion = process.version.split("v")[1];
-
-const dependencies = {
-  Mantine: packageJson.dependencies["@mantine/core"],
-  NodeJS: nodeVersion,
-  ElectronJS: packageJson.devDependencies.electron,
-  "Electron Builder": packageJson.devDependencies["electron-builder"],
-  TypeScript: packageJson.devDependencies.typescript,
-  ReactJS: packageJson.dependencies.react,
-  Vite: packageJson.devDependencies.vite,
-};
-
-const badgeColors = {
-  Mantine: "339AF0",
-  ElectronJS: "E73D2F",
-  ElectronBuilder: "blue",
-  NodeJS: "44883e",
-  TypeScript: "blue",
-  NextJS: "black",
-  ReactJS: "61DAFB",
-  Vite: "9135FF",
-} as Record<string, string>;
-
-// Simple Icons slugs (https://simpleicons.org) used as the `logo` query param
-// for shields.io badges (https://shields.io/badges).
-const badgeLogos = {
-  Mantine: "mantine",
-  ElectronJS: "electron",
-  "Electron Builder": "electronbuilder",
-  NodeJS: "nodedotjs",
-  TypeScript: "typescript",
-  NextJS: "nextdotjs",
-  ReactJS: "react",
-  Vite: "vite",
-} as Record<string, string>;
-
-const buildBadgeUrl = (name: string, version: string) => {
-  const label = name.replace(/ /g, "%20");
-  const message = `v${version}`.replace("^", "");
-  const params = new URLSearchParams();
-
-  if (badgeLogos[name]) {
-    params.set("logo", badgeLogos[name]);
-    // Logo uses the same color defined for the badge.
-    params.set("logoColor", badgeColors[name]);
-  }
-
-  const query = params.toString();
-  return `https://img.shields.io/badge/${label}-${message}-${badgeColors[name]}${
-    query ? `?${query}` : ""
-  }`;
-};
-
-const badges = Object.entries(dependencies).map(([name, version]) => {
-  const url = buildBadgeUrl(
-    name,
-    typeof version === "string" ? version : "N/A",
-  );
-  return ` <img alt="static badge from ${name.toLocaleLowerCase()}" src="${url}">`;
+const badges = technologies.map(([name, version, color, logo]) => {
+  const label = encodeURIComponent(name);
+  const message = encodeURIComponent(version.replace(/^\^/, "v"));
+  const url = `https://img.shields.io/badge/${label}-${message}-${color}?logo=${logo}&logoColor=${color}`;
+  return `  <img alt="${name}" src="${url}">`;
 });
 
-const badgesString = `<div align="center">\n${badges.join("\n")}\n</div>`;
+const readmePath = new URL("../readme.md", import.meta.url);
+const readme = readFileSync(readmePath, "utf8");
+const start = "<!-- Badge Start -->";
+const end = "<!-- Badge End -->";
+const block = new RegExp(`${start}[\\s\\S]*?${end}`);
+if (!block.test(readme)) {
+  throw new Error("O bloco de badges não foi encontrado em readme.md.");
+}
 
-console.log(badgesString);
-
-const readmePath = join(__dirname, "../README.md");
-const readmeContent = readFileSync(readmePath, "utf-8");
-
-const badgeStart = "<!-- Badge Start -->";
-const badgeEnd = "<!-- Badge End -->";
-
-const updatedReadmeContent = readmeContent.replace(
-  new RegExp(`${badgeStart}[\\s\\S]*?${badgeEnd}`),
-  `${badgeStart}\n${badgesString}\n${badgeEnd}`,
-);
-
-writeFileSync(readmePath, updatedReadmeContent, "utf-8");
+const newline = readme.includes("\r\n") ? "\r\n" : "\n";
+const badgeBlock = [start, '<div align="center">', ...badges, "</div>", end];
+const updatedReadme = readme.replace(block, badgeBlock.join(newline));
+if (updatedReadme !== readme) {
+  writeFileSync(readmePath, updatedReadme, "utf8");
+}

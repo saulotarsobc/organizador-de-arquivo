@@ -63,7 +63,7 @@ export function setupAutoUpdater(): void {
 /**
  * Registers the `update:install` handler used by the renderer's "Restart and
  * install" button, over the same generic `ipcRenderer.invoke` bridge used by
- * every other channel (see `backend/utils/ipc`).
+ * the accounts module (see `backend/preload.ts`).
  */
 export function registerUpdateHandlers(): void {
   ipcMain.handle("update:install", () => updater().quitAndInstall());

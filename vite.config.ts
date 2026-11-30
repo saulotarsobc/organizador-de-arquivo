@@ -15,7 +15,7 @@ import electron from "vite-plugin-electron/simple";
  */
 function externalize(...ids: string[]): Plugin {
   return {
-    name: "sc-boilerplate:externalize",
+    name: "organizador-de-arquivo:externalize",
     // "pre" is required: without it Vite's own resolver would already have
     // turned the specifier into a file path before this hook runs.
     enforce: "pre",
