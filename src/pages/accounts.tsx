@@ -1,7 +1,6 @@
 import {
   ActionIcon,
   Alert,
-  Badge,
   Box,
   Button,
   Center,
@@ -154,7 +153,8 @@ function Documents({
     }
   }
 
-  const count = result && "data" in result ? result.data.length : null;
+  const hasDocuments =
+    result !== null && "data" in result && result.data.length > 0;
   return (
     <Paper withBorder p="lg" className="accounts-panel">
       <Stack gap="md" className="accounts-panel-content">
@@ -168,11 +168,6 @@ function Documents({
             </Text>
           </div>
           <Group gap="xs">
-            {count !== null && (
-              <Badge variant="light">
-                {count} {count === 1 ? "documento" : "documentos"}
-              </Badge>
-            )}
             {period.kind === "month" && (
               <Tooltip
                 label="Checklist do mês"
@@ -189,7 +184,7 @@ function Documents({
                 </ActionIcon>
               </Tooltip>
             )}
-            {Boolean(count) && period.kind === "month" && (
+            {hasDocuments && period.kind === "month" && (
               <Tooltip
                 label="Organizar nomes"
                 position="bottom"
