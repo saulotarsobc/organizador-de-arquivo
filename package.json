@@ -3,7 +3,7 @@
   "displayName": "Organizador de Arquivo",
   "description": "Electron + Vite + React",
   "private": false,
-  "version": "0.0.3",
+  "version": "0.0.4",
   "license": "MIT",
   "author": {
     "name": "Saulo Costa",
