@@ -25,7 +25,7 @@ import {
   IconPencil,
   IconRefresh,
 } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   AccountsArchive,
   AccountsDocument,
@@ -136,6 +136,24 @@ function Documents({
   const [checking, setChecking] = useState(false);
   const [previewName, setPreviewName] = useState<string>();
   const [openError, setOpenError] = useState<string>();
+  const resultsRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (
+      !result ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+
+    const animation = resultsRef.current?.animate(
+      [
+        { opacity: 0, transform: "translateY(4px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 200, easing: "ease-out" },
+    );
+    return () => animation?.cancel();
+  }, [result]);
 
   function openExternally(name: string) {
     return window.ipcRenderer.invoke<void>(
@@ -238,15 +256,20 @@ function Documents({
         </Group>
         {openError && <Alert color="red">{openError}</Alert>}
         {!result ? (
-          <Loading />
+          <div className="accounts-documents-loading">
+            <Loading />
+          </div>
         ) : "error" in result ? (
-          <Alert color="red">{result.error}</Alert>
+          <Alert ref={resultsRef} color="red">
+            {result.error}
+          </Alert>
         ) : !result.data.length ? (
-          <Center mih={130}>
+          <Center ref={resultsRef} mih={130}>
             <Text c="dimmed">Nenhum documento nesta pasta.</Text>
           </Center>
         ) : (
           <Table.ScrollContainer
+            ref={resultsRef}
             type="native"
             minWidth={450}
             className="accounts-scroll"
