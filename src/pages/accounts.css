@@ -284,6 +284,12 @@
   color: var(--mantine-primary-color-light-color);
 }
 
+.accounts-name-detail-input[readonly] {
+  opacity: 0.6;
+  background-color: var(--mantine-color-disabled);
+  color: var(--mantine-color-disabled-color);
+}
+
 .accounts-organize-file {
   display: flex;
   align-items: center;

@@ -5,19 +5,24 @@ import {
   type DropResult,
 } from "@hello-pangea/dnd";
 import {
+  ActionIcon,
   Alert,
   Button,
   Checkbox,
   Group,
   Modal,
   NativeSelect,
+  Popover,
   Stack,
   Table,
   Text,
   TextInput,
   UnstyledButton,
 } from "@mantine/core";
-import { IconEye, IconGripVertical } from "@tabler/icons-react";
+import { DatePicker } from "@mantine/dates";
+import { IconCalendar, IconEye, IconGripVertical } from "@tabler/icons-react";
+import dayjs from "dayjs";
+import "dayjs/locale/pt-br";
 import { useState } from "react";
 import type { AccountsDocument } from "../../../backend/accounts/archive";
 import type {
@@ -66,6 +71,93 @@ function IssueList({ issues }: { issues: string[] }) {
   );
 }
 
+function NameDetailInput({
+  name,
+  value,
+  disabled,
+  calendarOpened,
+  onCalendarChange,
+  onChange,
+}: {
+  name: string;
+  value: string;
+  disabled: boolean;
+  calendarOpened: boolean;
+  onCalendarChange: (opened: boolean) => void;
+  onChange: (value: string) => void;
+}) {
+  const date = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value);
+  const isoDate = date ? `${date[3]}-${date[2]}-${date[1]}` : null;
+  const selectedDate =
+    isoDate && dayjs(isoDate).format("YYYY-MM-DD") === isoDate ? isoDate : null;
+
+  return (
+    <Group gap={4} wrap="nowrap">
+      <TextInput
+        size="xs"
+        flex={1}
+        miw={0}
+        classNames={{ input: "accounts-name-detail-input" }}
+        placeholder="Opcional"
+        value={value}
+        readOnly={disabled}
+        aria-label={`Complemento de ${name}`}
+        onChange={(event) => onChange(event.currentTarget.value)}
+      />
+      <Popover
+        opened={calendarOpened && !disabled}
+        onDismiss={() => onCalendarChange(false)}
+        position="bottom-end"
+        shadow="md"
+        trapFocus
+        returnFocus
+        portalProps={{ target: ".accounts-organize-content" }}
+        floatingStrategy="fixed"
+      >
+        <Popover.Target>
+          <ActionIcon
+            size="input-xs"
+            variant="default"
+            disabled={disabled}
+            aria-label={`Escolher data para o complemento de ${name}`}
+            title="Escolher data"
+            onClick={() => onCalendarChange(!calendarOpened)}
+          >
+            <IconCalendar size={16} aria-hidden="true" />
+          </ActionIcon>
+        </Popover.Target>
+        <Popover.Dropdown>
+          <DatePicker
+            locale="pt-br"
+            firstDayOfWeek={0}
+            size="sm"
+            highlightToday
+            value={selectedDate}
+            defaultDate={selectedDate ?? undefined}
+            getDayAriaLabel={(day) =>
+              dayjs(day).locale("pt-br").format("D [de] MMMM [de] YYYY")
+            }
+            ariaLabels={{
+              monthLevelControl: "Escolher mês",
+              yearLevelControl: "Escolher ano",
+              nextMonth: "Próximo mês",
+              previousMonth: "Mês anterior",
+              nextYear: "Próximo ano",
+              previousYear: "Ano anterior",
+              nextDecade: "Próxima década",
+              previousDecade: "Década anterior",
+            }}
+            onChange={(day) => {
+              if (day) onChange(dayjs(day).format("DD-MM-YYYY"));
+              onCalendarChange(false);
+            }}
+          />
+        </Popover.Dropdown>
+      </Popover>
+    </Group>
+  );
+}
+
 export function OrganizeNames({
   documents,
   year,
@@ -91,6 +183,7 @@ export function OrganizeNames({
   );
   const [review, setReview] = useState<Review>();
   const [previewName, setPreviewName] = useState<string>();
+  const [calendarName, setCalendarName] = useState<string>();
   const [dragging, setDragging] = useState(false);
   const [outcome, setOutcome] = useState<RenameResult>();
   const [busy, setBusy] = useState(false);
@@ -183,7 +276,8 @@ export function OrganizeNames({
         fullScreen
         stackId="organize-names"
         onClose={() => {
-          if (!busy && !dragging && !previewName) onClose();
+          if (calendarName) setCalendarName(undefined);
+          else if (!busy && !dragging && !previewName) onClose();
         }}
         withCloseButton={!busy}
         closeOnClickOutside={false}
@@ -448,18 +542,27 @@ export function OrganizeNames({
                                       />
                                     </Table.Td>
                                     <Table.Td w="24%">
-                                      <TextInput
-                                        size="xs"
-                                        placeholder="Opcional"
-                                        value={draft?.detail ?? ""}
+                                      <NameDetailInput
+                                        name={document.name}
+                                        value={
+                                          draft?.detail ??
+                                          draftFor(document).detail
+                                        }
                                         disabled={busy || !draft}
-                                        aria-label={`Complemento de ${document.name}`}
-                                        onChange={(event) =>
-                                          update(
-                                            document.name,
-                                            "detail",
-                                            event.currentTarget.value,
+                                        calendarOpened={
+                                          calendarName === document.name
+                                        }
+                                        onCalendarChange={(opened) =>
+                                          setCalendarName((current) =>
+                                            opened
+                                              ? document.name
+                                              : current === document.name
+                                                ? undefined
+                                                : current,
                                           )
+                                        }
+                                        onChange={(value) =>
+                                          update(document.name, "detail", value)
                                         }
                                       />
                                     </Table.Td>

@@ -31,8 +31,10 @@
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
     "@mantine/core": "^9.8.3",
+    "@mantine/dates": "9.8.3",
     "@mantine/hooks": "^9.8.3",
     "@tabler/icons-react": "3.54.0",
+    "dayjs": "^1.11.23",
     "electron-updater": "^6.8.11",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
