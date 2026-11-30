@@ -193,62 +193,6 @@ function Get-PublishTarget {
 }
 
 <#
-    Resolves the GitHub token, in order of preference:
-      1. GH_TOKEN / GITHUB_TOKEN environment variables
-      2. local electron-builder.env or .env files (both git-ignored)
-      3. the GitHub CLI login (`gh auth token`)
-
-    Item 3 is what makes the script work with no extra setup on a machine that
-    has already run `gh auth login`.
-#>
-function Resolve-GitHubToken {
-    param([string]$RepoRoot = (Get-RepoRoot))
-
-    foreach ($name in @('GH_TOKEN', 'GITHUB_TOKEN')) {
-        $value = [Environment]::GetEnvironmentVariable($name)
-        if ($value -and $value.Trim()) {
-            return [pscustomobject]@{ Token = $value.Trim(); Source = "$name environment variable" }
-        }
-    }
-
-    foreach ($file in @('electron-builder.env', '.env')) {
-        $path = [System.IO.Path]::Combine($RepoRoot, $file)
-        if (-not (Test-Path -LiteralPath $path)) { continue }
-        foreach ($line in (Get-Content -LiteralPath $path)) {
-            if ($line -match '^\s*(?:export\s+)?GH_TOKEN\s*=\s*(.+?)\s*$') {
-                # Strip single or double quotes around the value.
-                $token = $Matches[1].Trim().Trim('"').Trim("'")
-                if ($token) {
-                    return [pscustomobject]@{ Token = $token; Source = $file }
-                }
-            }
-        }
-    }
-
-    $gh = Get-Command 'gh' -ErrorAction SilentlyContinue
-    if ($gh) {
-        $result = Invoke-Native -FilePath 'gh' -Arguments @('auth', 'token') -Silent -AllowFailure
-        if ($result.ExitCode -eq 0 -and $result.Lines.Count -gt 0) {
-            $token = ($result.Lines[0]).Trim()
-            if ($token) {
-                return [pscustomobject]@{ Token = $token; Source = 'gh auth token' }
-            }
-        }
-    }
-
-    throw @"
-No GitHub token found.
-
-Fix it in one of these ways:
-  * gh auth login                      (recommended — nothing else to configure)
-  * `$env:GH_TOKEN = 'ghp_xxx'          (current session only)
-  * create electron-builder.env with GH_TOKEN="ghp_xxx"
-
-The token needs the 'repo' scope to create releases and upload assets.
-"@
-}
-
-<#
     Compares the running Node version against .nvmrc (when present) or
     `engines.node`. It only warns — a mismatch usually works, but it explains
     builds that break on one machine and not on another.

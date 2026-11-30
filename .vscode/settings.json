@@ -16,8 +16,5 @@
       "file": "/.github/commit.md"
     }
   ],
-  "js/ts.tsdk.path": "node_modules\\typescript\\lib",
-  "material-icon-theme.files.associations": {
-    "electron-builder.env.example": "tune"
-  }
+  "js/ts.tsdk.path": "node_modules\\typescript\\lib"
 }

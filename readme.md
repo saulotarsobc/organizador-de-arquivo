@@ -69,15 +69,17 @@ npm run build
 
 O aplicativo instalado verifica novas versões no GitHub ao iniciar, baixa a atualização em segundo plano e avisa quando ela está pronta para instalar.
 
-Para publicar, use PowerShell 7 com Git, Node.js, npm e GitHub CLI. Autentique-se com `gh auth login` ou forneça `GH_TOKEN` no ambiente ou em um arquivo local baseado em [electron-builder.env.example](electron-builder.env.example).
+Depois que o workflow **Release Windows** estiver na `main`, use o script de release com a árvore de trabalho limpa e a branch atualizada.
 
 ```powershell
-npm run release:notes   # Mostra o changelog
-npm run release:dry     # Simula o fluxo sem publicar
-npm run release         # Publica a versão que está em package.json
+npm run release:dry                      # Mostra o que seria enviado
+npm run release                          # Envia a tag da versão em package.json
+pwsh ./scripts/release.ps1 -Bump patch    # Incrementa a versão e envia o commit e a tag
 ```
 
-O fluxo de publicação verifica os tipos e o lint, cria a tag e a versão no GitHub, publica o instalador e confere se o manifesto de atualização pode ser baixado sem autenticação. Para incrementar a versão e publicar de uma vez, use `pwsh ./scripts/release.ps1 -Bump patch`.
+Somente o primeiro push de uma tag `vX.Y.Z` dispara o workflow. O GitHub Actions roda o lint, compila o aplicativo no Windows, publica o instalador x64, o `.blockmap` e o `latest.yml` e verifica o acesso público ao manifesto. Acompanhe em **Actions → Release Windows**. Se uma execução falhar, repita essa execução pelo botão **Re-run jobs**.
+
+O script local usa a autenticação normal do Git para fazer o push. O workflow usa o `GITHUB_TOKEN` automático do GitHub com `contents: write`. Nenhuma variável ou segredo adicional é necessário.
 
 ## Contribuição
 
