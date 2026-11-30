@@ -125,6 +125,9 @@ function suggestType(name: string): string | null {
   if (/\brecibo\b/i.test(name)) return "Recibo";
   if (/carta de agradecimento/i.test(name)) return "Carta de agradecimento";
   if (/transaç(?:ão|ões)/i.test(name)) return "Transações";
+  if (/donativos/i.test(name)) return "Depósito de donativos";
+  if (/remessa/i.test(name)) return "Remessa";
+  if (/outro documento/i.test(name)) return "Outro documento";
   return null;
 }
 

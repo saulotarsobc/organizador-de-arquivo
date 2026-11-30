@@ -1,6 +1,8 @@
 export const documentTypes = [
   "Comprovante",
   "Recibo",
+  "Depósito de donativos",
+  "Remessa",
   "NF",
   "S-24",
   "Folha de Contas (S-26)",
