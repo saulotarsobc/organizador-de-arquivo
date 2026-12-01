@@ -11,6 +11,11 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import {
+  documentTypes,
+  parseDocumentType,
+} from "../../src/modules/accounts/document-types";
+import { listDocuments } from "./archive";
+import {
   applyNames,
   moveWithoutReplacing,
   previewNames,
@@ -77,6 +82,46 @@ test("a prévia preserva a extensão e não altera arquivos", async (t) => {
     ],
     issues: [],
   });
+});
+
+test("reconhece Transações como Remessa e oferece Donativo eletrônico", async (t) => {
+  const { root, directory, draft, receipt } = await fixture(t);
+  const legacy = "003 - Transações - Recibo de outubro.pdf";
+  const electronic = "004 - Donativo eletrônico.pdf";
+  await Promise.all([
+    writeFile(path.join(directory, legacy), "remessa"),
+    writeFile(path.join(directory, electronic), "donativo"),
+  ]);
+
+  assert.ok(!documentTypes.some((type: string) => type === "Transações"));
+  assert.ok(documentTypes.includes("Donativo eletrônico"));
+  const documents = await listDocuments(root, year, month);
+  assert.equal(
+    documents.find(({ name }) => name === legacy)?.suggestedType,
+    "Remessa",
+  );
+  assert.equal(
+    documents.find(({ name }) => name === electronic)?.suggestedType,
+    "Donativo eletrônico",
+  );
+
+  const parsed = parseDocumentType("Transações - Recibo de outubro");
+  assert.deepEqual(parsed, { type: "Remessa", detail: "Recibo de outubro" });
+  assert.deepEqual(parseDocumentType("Transações"), {
+    type: "Remessa",
+    detail: "",
+  });
+  const preview = await previewNames(root, year, month, [
+    draft,
+    receipt,
+    { source: legacy, ...parsed! },
+    { source: electronic, type: "Donativo eletrônico", detail: "Outubro" },
+  ]);
+  assert.deepEqual(preview.issues, []);
+  assert.deepEqual(preview.changes.slice(1), [
+    { source: legacy, target: "003 - Remessa - Recibo de outubro.pdf" },
+    { source: electronic, target: "004 - Donativo eletrônico - Outubro.pdf" },
+  ]);
 });
 
 test("bloqueia lista desatualizada, nomes existentes, caminhos e caracteres inválidos", async (t) => {

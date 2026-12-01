@@ -30,7 +30,7 @@ import type {
   NamePreview,
   RenameResult,
 } from "../../../backend/accounts/rename";
-import { documentTypes } from "./document-types";
+import { documentTypes, parseDocumentType } from "./document-types";
 import { DocumentPreview } from "./DocumentPreview";
 import { FileTypeIcon } from "./FileTypeIcon";
 
@@ -42,20 +42,12 @@ function draftFor(document: AccountsDocument): NameDraft {
     ? document.name.slice(0, -extension.length)
     : document.name;
   const description = document.number ? base.replace(/^\d+\s+-\s+/, "") : base;
-  const type =
-    documentTypes.find(
-      (option) =>
-        description === option || description.startsWith(`${option} - `),
-    ) ??
-    document.suggestedType ??
-    "";
-  const detail =
-    description === type
-      ? ""
-      : description.startsWith(`${type} - `)
-        ? description.slice(type.length + 3)
-        : description;
-  return { source: document.name, type, detail };
+  const parsed = parseDocumentType(description);
+  return {
+    source: document.name,
+    type: parsed?.type ?? document.suggestedType ?? "",
+    detail: parsed?.detail ?? description,
+  };
 }
 
 function IssueList({ issues }: { issues: string[] }) {

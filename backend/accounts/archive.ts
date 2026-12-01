@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { documentTypes } from "../../src/modules/accounts/document-types";
+import { parseDocumentType } from "../../src/modules/accounts/document-types";
 
 export interface ServiceYear {
   name: string;
@@ -104,11 +104,8 @@ export function isDocumentName(name: string): boolean {
 }
 
 function suggestType(name: string): string | null {
-  const prefix = name.split(" - ", 1)[0].toLowerCase();
-  const explicitType = documentTypes.find(
-    (type) => type.toLowerCase() === prefix,
-  );
-  if (explicitType) return explicitType;
+  const explicit = parseDocumentType(name);
+  if (explicit) return explicit.type;
   if (
     /(?:^|[^\p{L}\p{N}])(?:NF-?e?|notas?[ -]fisca(?:l|is))(?=$|[^\p{L}\p{N}])/iu.test(
       name,
@@ -124,7 +121,9 @@ function suggestType(name: string): string | null {
   if (/\bcomprovante\b/i.test(name)) return "Comprovante";
   if (/\brecibo\b/i.test(name)) return "Recibo";
   if (/carta de agradecimento/i.test(name)) return "Carta de agradecimento";
-  if (/transaç(?:ão|ões)/i.test(name)) return "Transações";
+  if (/transaç(?:ão|ões)/i.test(name)) return "Remessa";
+  if (/\bdonativos?[\s-]+eletr[oô]nic[oa]s?\b/i.test(name))
+    return "Donativo eletrônico";
   if (/donativos/i.test(name)) return "Depósito de donativos";
   if (/remessa/i.test(name)) return "Remessa";
   if (/outro documento/i.test(name)) return "Outro documento";
@@ -148,10 +147,11 @@ export async function listDocuments(
     .flatMap((entry) => {
       if (!entry.isFile() || !isDocumentName(entry.name)) return [];
       const number = documentNumber(entry.name);
-      const description = number
-        ? entry.name.replace(/^\d+\s+-\s+/, "")
-        : entry.name;
       const extension = path.extname(entry.name);
+      const base = extension
+        ? entry.name.slice(0, -extension.length)
+        : entry.name;
+      const description = number ? base.replace(/^\d+\s+-\s+/, "") : base;
       const canPreview = Boolean(documentPreviewType(entry.name));
       return [
         {
