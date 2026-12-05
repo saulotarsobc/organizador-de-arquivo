@@ -608,7 +608,7 @@ export function MonthlyChecklistDialog({
             <Text size="xs" c="dimmed" role="status">
               {saving
                 ? "Salvando…"
-                : "As mudanças são salvas em 0000-checklist.md."}
+                : "As mudanças são salvas no .config.json da unidade."}
             </Text>
           </>
         )}

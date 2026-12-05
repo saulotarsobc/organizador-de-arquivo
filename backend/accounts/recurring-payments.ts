@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { withAccountsConfig } from "./config";
 import {
   isPaymentMonth,
   listReceiptDocuments,
@@ -38,56 +37,6 @@ export interface MonthlyPayment {
   settlement: PaymentSettlement | null;
 }
 
-interface Ledger {
-  bills: RecurringBill[];
-  settlements: PaymentSettlement[];
-}
-
-const filename = ".accounts-recurring-payments.json";
-const pendingWrites = new Map<string, Promise<unknown>>();
-
-function ledgerPath(root: string) {
-  return path.join(root, filename);
-}
-
-async function loadLedger(root: string): Promise<Ledger> {
-  try {
-    const ledger: Ledger = JSON.parse(await readFile(ledgerPath(root), "utf8"));
-    if (!Array.isArray(ledger?.bills) || !Array.isArray(ledger?.settlements)) {
-      throw new Error("Não foi possível ler o cadastro de contas a pagar.");
-    }
-    return ledger;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT")
-      return { bills: [], settlements: [] };
-    throw error;
-  }
-}
-
-async function saveLedger(root: string, ledger: Ledger) {
-  const target = ledgerPath(root);
-  const temporary = `${target}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, `${JSON.stringify(ledger, null, 2)}\n`, {
-      flag: "wx",
-    });
-    await rename(temporary, target);
-  } finally {
-    await rm(temporary, { force: true }).catch(() => {});
-  }
-}
-
-async function withWrite<T>(root: string, write: () => Promise<T>): Promise<T> {
-  const previous = pendingWrites.get(root) ?? Promise.resolve();
-  const current = previous.catch(() => {}).then(write);
-  pendingWrites.set(root, current);
-  try {
-    return await current;
-  } finally {
-    if (pendingWrites.get(root) === current) pendingWrites.delete(root);
-  }
-}
-
 export async function createRecurringBill(
   root: string,
   draft: RecurringBillDraft,
@@ -107,11 +56,10 @@ export async function createRecurringBill(
     );
   if (!Number.isInteger(day) || day < 1 || day > 31)
     throw new Error("Informe um dia de pagamento entre 1 e 31.");
-  return withWrite(root, async () => {
-    const ledger = await loadLedger(root);
+  return withAccountsConfig(root, async ({ payments: ledger }, save) => {
     const bill = { id: randomUUID(), description, startMonth, endMonth, day };
     ledger.bills.push(bill);
-    await saveLedger(root, ledger);
+    await save();
     return bill;
   });
 }
@@ -120,8 +68,7 @@ export async function removeRecurringBill(
   root: string,
   billId: string,
 ): Promise<void> {
-  await withWrite(root, async () => {
-    const ledger = await loadLedger(root);
+  await withAccountsConfig(root, async ({ payments: ledger }, save) => {
     const index = ledger.bills.findIndex(({ id }) => id === billId);
     if (index === -1) throw new Error("Conta recorrente não encontrada.");
     if (ledger.settlements.some((entry) => entry.billId === billId)) {
@@ -130,7 +77,7 @@ export async function removeRecurringBill(
       );
     }
     ledger.bills.splice(index, 1);
-    await saveLedger(root, ledger);
+    await save();
   });
 }
 
@@ -143,7 +90,10 @@ export async function listMonthlyPayments(
   month: string,
 ): Promise<MonthlyPayment[]> {
   if (!isPaymentMonth(month)) throw new Error("Informe um mês válido.");
-  const { bills, settlements } = await loadLedger(root);
+  const { bills, settlements } = await withAccountsConfig(
+    root,
+    ({ payments }) => payments,
+  );
   const byBill = new Map(
     settlements
       .filter((settlement) => settlement.month === month)
@@ -176,8 +126,7 @@ export async function settlePayment(
   if (!isPaymentMonth(month)) throw new Error("Informe um mês válido.");
   if (!Array.isArray(linked) || (!linked.length && !sources.length))
     throw new Error("Anexe ou vincule pelo menos um comprovante.");
-  return withWrite(root, async () => {
-    const ledger = await loadLedger(root);
+  return withAccountsConfig(root, async ({ payments: ledger }, save) => {
     const bill = ledger.bills.find(({ id }) => id === billId);
     if (!bill || !includesMonth(bill, month))
       throw new Error("Pagamento não encontrado para este mês.");
@@ -219,7 +168,7 @@ export async function settlePayment(
         ],
       };
       ledger.settlements.push(settlement);
-      await saveLedger(root, ledger);
+      await save();
       return settlement;
     });
   });
@@ -233,7 +182,10 @@ export async function resolvePaymentReceipt(
 ) {
   if (!Number.isInteger(index) || index < 0)
     throw new Error("Comprovante não encontrado.");
-  const { settlements } = await loadLedger(root);
+  const { settlements } = await withAccountsConfig(
+    root,
+    ({ payments }) => payments,
+  );
   const receipt = settlements.find(
     (entry) => entry.billId === billId && entry.month === month,
   )?.receipts[index];

@@ -25,6 +25,7 @@ import {
   importFiles,
   type ImportDraft,
 } from "./import-files";
+import { withAccountsConfig } from "./config";
 import { listReceiptDocuments } from "./payment-receipts";
 import { readDocumentPreview } from "./preview";
 import {
@@ -98,7 +99,10 @@ export function registerAccountsHandlers() {
     "accounts:archive",
     async (): Promise<AccountsArchive | null> => {
       const root = await configuredRoot();
-      return root ? { root, years: await listServiceYears(root) } : null;
+      if (!root) return null;
+      const years = await listServiceYears(root);
+      if (years.length) await withAccountsConfig(root, () => undefined);
+      return { root, years };
     },
   );
 
@@ -120,6 +124,7 @@ export function registerAccountsHandlers() {
           "Selecione a pasta que contém as subpastas ‘Ano de Serviço - AAAA’. A pasta anterior foi mantida.",
         );
       }
+      await withAccountsConfig(root, () => undefined);
       reviews.delete(event.sender.id);
       imports.delete(event.sender.id);
       await writeFile(configurationPath(), root, "utf8");

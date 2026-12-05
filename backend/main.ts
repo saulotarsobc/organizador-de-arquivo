@@ -87,6 +87,8 @@ app.on("ready", () => {
   setupAutoUpdater();
 });
 
+if (!app.requestSingleInstanceLock()) app.quit();
+
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
