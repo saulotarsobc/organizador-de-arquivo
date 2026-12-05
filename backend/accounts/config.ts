@@ -57,9 +57,10 @@ function validatePayments(ledger: PaymentLedger | null) {
         typeof bill.description === "string" &&
         isPaymentMonth(bill.startMonth) &&
         isPaymentMonth(bill.endMonth) &&
-        Number.isInteger(bill.day) &&
-        bill.day >= 1 &&
-        bill.day <= 31,
+        (bill.day === undefined ||
+          (Number.isInteger(bill.day) && bill.day >= 1 && bill.day <= 31)) &&
+        (bill.amountCents === undefined ||
+          (Number.isSafeInteger(bill.amountCents) && bill.amountCents >= 0)),
     ) ||
     !ledger.settlements.every(
       (entry) =>

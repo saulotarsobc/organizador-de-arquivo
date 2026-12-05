@@ -90,7 +90,48 @@ test("cadastra a recorrência com meses inclusivos e ajusta o vencimento em mês
   }
 });
 
-test("rejeita cadastros com período invertido, mês inválido, descrição vazia ou dia fora do intervalo", async (t) => {
+test("mantém valor e dia independentes ao salvar e listar as contas do mês", async (t) => {
+  const root = await fixture(t);
+  const { startMonth, endMonth } = bill;
+  const period = { startMonth, endMonth };
+  const withoutDetails = await createRecurringBill(root, {
+    ...period,
+    description: "Água",
+  });
+  const onlyAmount = await createRecurringBill(root, {
+    ...period,
+    description: "Telefone",
+    amountCents: 12550,
+  });
+  const onlyDay = await createRecurringBill(root, bill);
+  const both = await createRecurringBill(root, {
+    ...period,
+    description: "Luz",
+    day: 10,
+    amountCents: 0,
+  });
+
+  for (const [month, lastDay] of [
+    [startMonth, "31"],
+    [endMonth, "29"],
+  ]) {
+    const payments = await listMonthlyPayments(root, month);
+    assert.deepEqual(
+      payments.map(({ bill, dueDate }) => [bill, dueDate]),
+      [
+        [both, `${month}-10`],
+        [onlyDay, `${month}-${lastDay}`],
+        [withoutDetails, null],
+        [onlyAmount, null],
+      ],
+    );
+  }
+  assert.equal(onlyAmount.amountCents, 12550);
+  assert.equal(both.amountCents, 0);
+  assert.equal(withoutDetails.amountCents, undefined);
+});
+
+test("rejeita cadastros com período, descrição, dia ou valor inválidos", async (t) => {
   const root = await fixture(t);
   for (const update of [
     { endMonth: "2027-11" },
@@ -98,6 +139,9 @@ test("rejeita cadastros com período invertido, mês inválido, descrição vazi
     { description: " " },
     { day: 32 },
     { day: 2.5 },
+    { amountCents: -1 },
+    { amountCents: 1.5 },
+    { amountCents: Number.MAX_SAFE_INTEGER + 1 },
   ]) {
     await assert.rejects(
       createRecurringBill(root, { ...bill, ...update }),

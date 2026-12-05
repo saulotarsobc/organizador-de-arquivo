@@ -40,12 +40,22 @@ export function RecurringBillForm({
       return;
     }
     const values = new FormData(event.currentTarget);
+    const day = String(values.get("day") ?? "");
+    const amount = String(values.get("amount") ?? "").trim();
     const draft: RecurringBillDraft = {
       description: String(values.get("description") ?? ""),
       startMonth,
       endMonth,
-      day: Number(values.get("day")),
     };
+    if (day) draft.day = Number(day);
+    if (amount) {
+      if (!/^\d+(?:[,.]\d{1,2})?$/.test(amount)) {
+        setError("Informe o valor a pagar com até duas casas decimais.");
+        return;
+      }
+      const [reais, centavos = ""] = amount.split(/[,.]/);
+      draft.amountCents = Number(reais + centavos.padEnd(2, "0"));
+    }
     setSaving(true);
     onBusyChange(true);
     setError(undefined);
@@ -101,14 +111,21 @@ export function RecurringBillForm({
         </SimpleGrid>
         <TextInput
           type="number"
-          label="Dia do pagamento"
+          label="Dia do pagamento (opcional)"
           name="day"
           min={1}
           max={31}
           step={1}
-          required
           disabled={saving}
           description="Se o mês tiver menos dias, o vencimento ficará no último dia do mês."
+        />
+        <TextInput
+          label="Valor a pagar (opcional)"
+          name="amount"
+          inputMode="decimal"
+          placeholder="Ex.: 125,50"
+          leftSection="R$"
+          disabled={saving}
         />
         {error && (
           <Alert role="alert" color="red">

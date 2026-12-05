@@ -15,7 +15,7 @@ import { IconCalendarDollar, IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import type { MonthlyPayment } from "../../../backend/accounts/recurring-payments";
 import { MonthlyProgressButton } from "../accounts/MonthlyProgressButton";
-import { displayMonth, paymentError } from "./format";
+import { displayAmount, displayMonth, paymentError } from "./format";
 import { RecurringBillForm } from "./RecurringBillForm";
 import { SettlePaymentForm } from "./SettlePaymentForm";
 import type { PaymentsList } from "./useMonthlyPayments";
@@ -64,12 +64,13 @@ function PaymentsTable({
   onRemove: (payment: MonthlyPayment) => void;
 }) {
   return (
-    <Table.ScrollContainer minWidth={580}>
+    <Table.ScrollContainer minWidth={660}>
       <Table verticalSpacing="sm" highlightOnHover>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Descrição</Table.Th>
             <Table.Th>Vencimento</Table.Th>
+            <Table.Th>Valor a pagar</Table.Th>
             <Table.Th>Situação</Table.Th>
             <Table.Th>Pagamento</Table.Th>
           </Table.Tr>
@@ -87,7 +88,12 @@ function PaymentsTable({
                 </Text>
               </Table.Td>
               <Table.Td>
-                {payment.dueDate.split("-").reverse().join("/")}
+                {payment.dueDate?.split("-").reverse().join("/") ?? "—"}
+              </Table.Td>
+              <Table.Td style={{ whiteSpace: "nowrap" }}>
+                {payment.bill.amountCents === undefined
+                  ? "—"
+                  : displayAmount(payment.bill.amountCents)}
               </Table.Td>
               <Table.Td>
                 <Badge

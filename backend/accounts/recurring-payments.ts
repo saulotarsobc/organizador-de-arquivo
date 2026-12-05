@@ -11,7 +11,8 @@ export interface RecurringBillDraft {
   description: string;
   startMonth: string;
   endMonth: string;
-  day: number;
+  day?: number;
+  amountCents?: number;
 }
 
 export interface RecurringBill extends RecurringBillDraft {
@@ -33,7 +34,7 @@ export interface PaymentSettlement {
 export interface MonthlyPayment {
   bill: RecurringBill;
   month: string;
-  dueDate: string;
+  dueDate: string | null;
   settlement: PaymentSettlement | null;
 }
 
@@ -45,7 +46,7 @@ export async function createRecurringBill(
     typeof draft?.description === "string" ? draft.description.trim() : "";
   if (!description || description.length > 250)
     throw new Error("Informe a descrição da dívida (até 250 caracteres).");
-  const { startMonth, endMonth, day } = draft;
+  const { startMonth, endMonth, day, amountCents } = draft;
   if (
     !isPaymentMonth(startMonth) ||
     !isPaymentMonth(endMonth) ||
@@ -54,10 +55,22 @@ export async function createRecurringBill(
     throw new Error(
       "Informe um período válido. O mês final não pode ser anterior ao inicial.",
     );
-  if (!Number.isInteger(day) || day < 1 || day > 31)
+  if (day !== undefined && (!Number.isInteger(day) || day < 1 || day > 31))
     throw new Error("Informe um dia de pagamento entre 1 e 31.");
+  if (
+    amountCents !== undefined &&
+    (!Number.isSafeInteger(amountCents) || amountCents < 0)
+  )
+    throw new Error("Informe um valor a pagar válido.");
   return withAccountsConfig(root, async ({ payments: ledger }, save) => {
-    const bill = { id: randomUUID(), description, startMonth, endMonth, day };
+    const bill: RecurringBill = {
+      id: randomUUID(),
+      description,
+      startMonth,
+      endMonth,
+      ...(day !== undefined && { day }),
+      ...(amountCents !== undefined && { amountCents }),
+    };
     ledger.bills.push(bill);
     await save();
     return bill;
@@ -106,12 +119,16 @@ export async function listMonthlyPayments(
     .map((bill) => ({
       bill,
       month,
-      dueDate: `${month}-${String(Math.min(bill.day, lastDay.getUTCDate())).padStart(2, "0")}`,
+      dueDate:
+        bill.day === undefined
+          ? null
+          : `${month}-${String(Math.min(bill.day, lastDay.getUTCDate())).padStart(2, "0")}`,
       settlement: byBill.get(bill.id) ?? null,
     }))
     .sort(
       (a, b) =>
-        a.dueDate.localeCompare(b.dueDate) ||
+        Number(a.dueDate === null) - Number(b.dueDate === null) ||
+        (a.dueDate ?? "").localeCompare(b.dueDate ?? "") ||
         a.bill.description.localeCompare(b.bill.description, "pt-BR"),
     );
 }
