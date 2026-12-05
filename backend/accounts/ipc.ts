@@ -25,7 +25,17 @@ import {
   importFiles,
   type ImportDraft,
 } from "./import-files";
+import { listReceiptDocuments } from "./payment-receipts";
 import { readDocumentPreview } from "./preview";
+import {
+  createRecurringBill,
+  listMonthlyPayments,
+  removeRecurringBill,
+  resolvePaymentReceipt,
+  settlePayment,
+  type PaymentReceipt,
+  type RecurringBillDraft,
+} from "./recurring-payments";
 import {
   applyNames,
   previewNames,
@@ -55,6 +65,7 @@ async function requireRoot() {
 }
 
 export function registerAccountsHandlers() {
+  registerPaymentHandlers();
   const periodWatches = new Map<
     Electron.WebContents,
     { id: number; stop: () => void }
@@ -430,6 +441,90 @@ export function registerAccountsHandlers() {
       if (message)
         throw new Error(
           "Não foi possível abrir o documento no aplicativo padrão do Windows.",
+        );
+    },
+  );
+}
+
+function registerPaymentHandlers() {
+  const selections = new WeakMap<
+    Electron.WebContents,
+    { id: string; root: string; paths: string[] }
+  >();
+
+  ipcMain.handle("payments:list", async (_event, month: string) =>
+    listMonthlyPayments(await requireRoot(), month),
+  );
+  ipcMain.handle("payments:create", async (_event, draft: RecurringBillDraft) =>
+    createRecurringBill(await requireRoot(), draft),
+  );
+  ipcMain.handle("payments:documents", async (_event, month: string) =>
+    listReceiptDocuments(await requireRoot(), month),
+  );
+  ipcMain.handle("payments:remove", async (_event, billId: string) =>
+    removeRecurringBill(await requireRoot(), billId),
+  );
+  ipcMain.handle("payments:choose-receipts", async ({ sender }) => {
+    const window = BrowserWindow.fromWebContents(sender);
+    if (!window) return null;
+    const root = await requireRoot();
+    const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+      title: "Selecionar comprovantes",
+      properties: ["openFile", "multiSelections", "dontAddToRecent"],
+    });
+    if (canceled || !filePaths.length || sender.isDestroyed()) return null;
+    if (root !== (await requireRoot()))
+      throw new Error(
+        "A pasta de contas mudou. Selecione os comprovantes novamente.",
+      );
+    const id = randomUUID();
+    selections.set(sender, { id, root, paths: filePaths });
+    return { id, files: filePaths.map((file) => path.basename(file)) };
+  });
+  ipcMain.handle("payments:cancel-receipts", ({ sender }, id: string) => {
+    if (selections.get(sender)?.id === id) selections.delete(sender);
+  });
+  ipcMain.handle(
+    "payments:settle",
+    async (
+      { sender },
+      billId: string,
+      month: string,
+      linked: PaymentReceipt[],
+      selectionId?: string,
+    ) => {
+      const root = await requireRoot();
+      const selection =
+        selectionId === undefined ? undefined : selections.get(sender);
+      if (
+        selectionId !== undefined &&
+        (!selection || selection.id !== selectionId || selection.root !== root)
+      )
+        throw new Error("Selecione os comprovantes novamente.");
+      const settlement = await settlePayment(
+        root,
+        billId,
+        month,
+        linked,
+        selection?.paths ?? [],
+      );
+      if (selection && selections.get(sender) === selection)
+        selections.delete(sender);
+      return settlement;
+    },
+  );
+  ipcMain.handle(
+    "payments:open-receipt",
+    async (_event, billId: string, month: string, index: number) => {
+      const file = await resolvePaymentReceipt(
+        await requireRoot(),
+        billId,
+        month,
+        index,
+      );
+      if (await shell.openPath(file))
+        throw new Error(
+          "Não foi possível abrir o comprovante no visualizador do sistema.",
         );
     },
   );

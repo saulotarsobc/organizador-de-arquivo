@@ -53,7 +53,13 @@ import {
 import { DocumentPreview } from "../modules/accounts/DocumentPreview";
 import { FileTypeIcon } from "../modules/accounts/FileTypeIcon";
 import { ImportFiles } from "../modules/accounts/ImportFiles";
+import { MonthlyProgressButton } from "../modules/accounts/MonthlyProgressButton";
 import { OrganizeNames } from "../modules/accounts/OrganizeNames";
+import {
+  MonthlyPaymentsButton,
+  MonthlyPaymentsDialog,
+} from "../modules/payments/MonthlyPayments";
+import { useMonthlyPayments } from "../modules/payments/useMonthlyPayments";
 import type { UpdateStatus } from "../types/update";
 import "./accounts.css";
 
@@ -235,12 +241,18 @@ function Documents({
     period.name,
     refresh + documentRefresh,
   );
+  const payments = useMonthlyPayments(
+    period.kind === "month" ? period.name : undefined,
+    refresh,
+  );
   const [organizing, setOrganizing] = useState<AccountsDocument[]>();
   const [choosingFiles, setChoosingFiles] = useState(false);
   const [importSelection, setImportSelection] = useState<ImportSelection>();
   const [imported, setImported] = useState(0);
   const [draggingFiles, setDraggingFiles] = useState(false);
-  const [checking, setChecking] = useState(false);
+  const [monthlyDialog, setMonthlyDialog] = useState<
+    "checklist" | "payments"
+  >();
   const [previewName, setPreviewName] = useState<string>();
   const [openError, setOpenError] = useState<string>();
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -249,7 +261,7 @@ function Documents({
     !choosingFiles &&
     !importSelection &&
     !organizing &&
-    !checking &&
+    !monthlyDialog &&
     !previewName;
 
   useLayoutEffect(() => {
@@ -390,41 +402,18 @@ function Documents({
           </div>
           <Group gap="xs">
             {period.kind === "month" && (
-              <Tooltip
-                label={checklistLabel}
-                position="bottom"
-                openDelay={1000}
-              >
-                <ActionIcon
-                  size={30}
-                  variant="default"
-                  className={
-                    linkedChecklist ? "accounts-checklist-action" : undefined
-                  }
-                  aria-label={checklistLabel}
-                  onClick={() => setChecking(true)}
-                >
-                  <IconClipboardCheck size={16} aria-hidden="true" />
-                  {linkedChecklist && (
-                    <span
-                      className="accounts-checklist-action-progress"
-                      data-complete={checklistComplete || undefined}
-                      aria-hidden="true"
-                    >
-                      {linkedChecklist.resolved}/{linkedChecklist.total}
-                      <span className="accounts-checklist-action-track">
-                        <span
-                          style={{
-                            width: checklistComplete
-                              ? "100%"
-                              : `${(100 * linkedChecklist.resolved) / linkedChecklist.total}%`,
-                          }}
-                        />
-                      </span>
-                    </span>
-                  )}
-                </ActionIcon>
-              </Tooltip>
+              <>
+                <MonthlyProgressButton
+                  label={checklistLabel}
+                  icon={<IconClipboardCheck size={16} aria-hidden="true" />}
+                  progress={linkedChecklist}
+                  onClick={() => setMonthlyDialog("checklist")}
+                />
+                <MonthlyPaymentsButton
+                  rows={payments.rows}
+                  onClick={() => setMonthlyDialog("payments")}
+                />
+              </>
             )}
             <Tooltip
               label="Adicionar arquivos"
@@ -597,14 +586,24 @@ function Documents({
           }}
         />
       )}
-      {checking && (
+      {monthlyDialog === "checklist" && (
         <MonthlyChecklistDialog
           year={year.name}
           month={period.name}
           label={periodLabel(period)}
-          onClose={() => setChecking(false)}
+          onClose={() => setMonthlyDialog(undefined)}
           errorText={errorText}
           onSaved={onChecklistSaved}
+        />
+      )}
+      {monthlyDialog === "payments" && period.kind === "month" && (
+        <MonthlyPaymentsDialog
+          month={period.name}
+          label={periodLabel(period)}
+          currentList={payments.currentList}
+          reload={payments.reload}
+          onClose={() => setMonthlyDialog(undefined)}
+          onSettled={() => setDocumentRefresh((previous) => previous + 1)}
         />
       )}
       {previewName && (

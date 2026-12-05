@@ -51,7 +51,7 @@ export async function importDirectory(
 const types = new Set<string>(documentTypes);
 const nameKey = (name: string) => name.normalize("NFC").toUpperCase();
 
-function validTarget(name: string) {
+export function validTarget(name: string) {
   return (
     name.length <= 255 &&
     !/[<>:"/\\|?*]/u.test(name) &&

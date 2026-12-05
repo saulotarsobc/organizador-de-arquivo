@@ -157,12 +157,12 @@
   min-width: 0;
 }
 
-.accounts-checklist-action {
+.accounts-progress-action {
   width: auto;
   padding-inline: 10px;
 }
 
-.accounts-checklist-action-progress {
+.accounts-progress-action-count {
   display: grid;
   gap: 3px;
   min-width: 58px;
@@ -174,22 +174,22 @@
   line-height: 1;
 }
 
-.accounts-checklist-action-track {
+.accounts-progress-action-track {
   height: 3px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--mantine-color-default-border);
 }
 
-.accounts-checklist-action-track > span {
+.accounts-progress-action-track > span {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--mantine-primary-color-filled);
 }
 
-.accounts-checklist-action-progress[data-complete]
-  .accounts-checklist-action-track
+.accounts-progress-action-count[data-complete]
+  .accounts-progress-action-track
   > span {
   background: var(--mantine-color-teal-filled);
 }
