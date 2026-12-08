@@ -64,15 +64,21 @@ function PaymentsTable({
   onRemove: (payment: MonthlyPayment) => void;
 }) {
   return (
-    <Table.ScrollContainer minWidth={660}>
+    <Table.ScrollContainer
+      minWidth="44rem"
+      type="native"
+      style={{ contain: "inline-size" }}
+    >
       <Table verticalSpacing="sm" highlightOnHover>
         <Table.Thead>
           <Table.Tr>
-            <Table.Th>Descrição</Table.Th>
+            <Table.Th miw="11rem">Descrição</Table.Th>
             <Table.Th>Vencimento</Table.Th>
-            <Table.Th>Valor a pagar</Table.Th>
+            <Table.Th ta="right" style={{ whiteSpace: "nowrap" }}>
+              Valor a pagar
+            </Table.Th>
             <Table.Th>Situação</Table.Th>
-            <Table.Th>Pagamento</Table.Th>
+            <Table.Th w="12rem">Pagamento</Table.Th>
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -87,10 +93,10 @@ function PaymentsTable({
                   {displayMonth(payment.bill.endMonth)}
                 </Text>
               </Table.Td>
-              <Table.Td>
+              <Table.Td style={{ whiteSpace: "nowrap" }}>
                 {payment.dueDate?.split("-").reverse().join("/") ?? "—"}
               </Table.Td>
-              <Table.Td style={{ whiteSpace: "nowrap" }}>
+              <Table.Td ta="right" style={{ whiteSpace: "nowrap" }}>
                 {payment.bill.amountCents === undefined
                   ? "—"
                   : displayAmount(payment.bill.amountCents)}
@@ -99,6 +105,7 @@ function PaymentsTable({
                 <Badge
                   color={payment.settlement ? "green" : "gray"}
                   variant="outline"
+                  w="max-content"
                 >
                   {payment.settlement ? "Pago" : "Pendente"}
                 </Badge>
@@ -131,13 +138,14 @@ function PaymentsTable({
                     )}
                   </Stack>
                 ) : (
-                  <Group gap="xs">
+                  <Group gap="xs" wrap="nowrap">
                     <Button
                       size="xs"
                       variant="default"
+                      aria-label="Fechar pagamento"
                       onClick={() => onSettle(payment)}
                     >
-                      Fechar pagamento
+                      Fechar
                     </Button>
                     <Button
                       size="xs"
@@ -344,7 +352,7 @@ export function MonthlyPaymentsDialog({
     <Modal
       opened
       title={title}
-      size={view.kind === "list" ? "xl" : "lg"}
+      size={view.kind === "list" ? "50rem" : "lg"}
       scrollAreaComponent={ScrollArea.Autosize}
       onClose={view.kind === "list" ? onClose : back}
       closeOnEscape={!busy}
