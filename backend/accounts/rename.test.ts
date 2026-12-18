@@ -15,6 +15,11 @@ import {
   parseDocumentType,
 } from "../../src/modules/accounts/document-types";
 import { listDocuments } from "./archive";
+import { withAccountsConfig } from "./config";
+import {
+  createRecurringBill,
+  resolvePaymentReceipt,
+} from "./recurring-payments";
 import {
   applyNames,
   moveWithoutReplacing,
@@ -192,6 +197,20 @@ test(
     const { root, directory, draft, receipt } = await fixture(t);
     const first = "001 - Recibo - Papel.pdf";
     await writeFile(path.join(directory, first), "primeiro documento");
+    const { id } = await createRecurringBill(root, {
+      description: "Conta com comprovante legado",
+      startMonth: month,
+      endMonth: month,
+    });
+    await withAccountsConfig(root, async ({ payments }, save) => {
+      payments.settlements.push({
+        billId: id,
+        month,
+        paidAt: `${month}-01T00:00:00Z`,
+        receipts: [{ month, name: first }],
+      });
+      await save();
+    });
     const order = [receipt, preserve(first), preserve(draft.source)];
     const review = await previewNames(root, year, month, order);
     assert.deepEqual(review.issues, []);
@@ -208,6 +227,16 @@ test(
     assert.deepEqual(
       (await readdir(directory)).sort(),
       [first, receipt.source, "003 - scan [original].PDF"].sort(),
+    );
+    const [archived] = await withAccountsConfig(
+      root,
+      ({ payments }) => payments.settlements[0].receipts,
+    );
+    assert.equal(archived.name, receipt.source);
+    assert.ok(archived.fingerprint);
+    assert.equal(
+      await resolvePaymentReceipt(root, id, month, 0),
+      path.join(directory, receipt.source),
     );
   },
 );

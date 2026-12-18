@@ -4,6 +4,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -14,8 +15,11 @@ import {
   createRecurringBill,
   listMonthlyPayments,
   removeRecurringBill,
+  reopenPayment,
+  resolvePaymentReceipt,
   settlePayment,
 } from "./recurring-payments";
+import { withAccountsConfig } from "./config";
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), "recurring-payments-test-"));
@@ -64,7 +68,7 @@ test("preserva recorrências com pagamentos fechados em qualquer mês", async (t
   );
   assert.deepEqual(
     (await listMonthlyPayments(root, bill.startMonth))[0].settlement,
-    paid,
+    { ...paid, receipts: [{ month: bill.startMonth, name: "recibo.pdf" }] },
   );
 });
 
@@ -168,7 +172,8 @@ test("fecha apenas o mês selecionado, misturando anexos existentes e novos", as
     [linked, linked],
     [source],
   );
-  assert.deepEqual(closed.receipts, [
+  const links = closed.receipts.map(({ month, name }) => ({ month, name }));
+  assert.deepEqual(links, [
     linked,
     { month: "2028-01", name: "comprovante.pdf" },
   ]);
@@ -183,10 +188,10 @@ test("fecha apenas o mês selecionado, misturando anexos existentes e novos", as
     await readFile(path.join(previous, linked.name), "utf8"),
     "existente",
   );
-  assert.deepEqual(
-    (await listMonthlyPayments(root, "2028-01"))[0].settlement,
-    closed,
-  );
+  assert.deepEqual((await listMonthlyPayments(root, "2028-01"))[0].settlement, {
+    ...closed,
+    receipts: links,
+  });
   assert.equal(
     (await listMonthlyPayments(root, "2027-12"))[0].settlement,
     null,
@@ -195,6 +200,128 @@ test("fecha apenas o mês selecionado, misturando anexos existentes e novos", as
     settlePayment(root, created.id, "2028-01", [linked], []),
     /já foi fechado/,
   );
+});
+
+test("acompanha a renomeação externa do comprovante em outro mês sem abrir um arquivo que tomou seu nome", async (t) => {
+  const root = await fixture(t);
+  const { id } = await createRecurringBill(root, bill);
+  const month = "2028-01";
+  const directory = path.join(root, "Ano de Serviço - 2028", bill.startMonth);
+  await mkdir(directory, { recursive: true });
+  const original = path.join(directory, "boleto.pdf");
+  const renamed = path.join(directory, "001 - Comprovante.pdf");
+  await writeFile(original, "recibo");
+  await settlePayment(
+    root,
+    id,
+    month,
+    [{ month: bill.startMonth, name: "boleto.pdf" }],
+    [],
+  );
+
+  await rename(original, renamed);
+  await writeFile(original, "outros");
+  assert.equal(await resolvePaymentReceipt(root, id, month, 0), renamed);
+  assert.deepEqual(
+    (await listMonthlyPayments(root, month))[0].settlement?.receipts,
+    [{ month: bill.startMonth, name: path.basename(renamed) }],
+  );
+});
+
+test("passa a rastrear comprovantes legados que ainda existem e sinaliza correspondências ambíguas", async (t) => {
+  const root = await fixture(t);
+  const { id } = await createRecurringBill(root, bill);
+  const month = bill.startMonth;
+  const directory = path.join(root, "Ano de Serviço - 2028", month);
+  await mkdir(directory, { recursive: true });
+  const original = path.join(directory, "recibo.pdf");
+  const first = path.join(directory, "primeiro.pdf");
+  const second = path.join(directory, "segundo.pdf");
+  await writeFile(original, "recibo");
+  await withAccountsConfig(root, async ({ payments }, save) => {
+    payments.settlements.push({
+      billId: id,
+      month,
+      paidAt: `${month}-01T00:00:00Z`,
+      receipts: [{ month, name: path.basename(original) }],
+    });
+    await save();
+  });
+  await listMonthlyPayments(root, bill.endMonth);
+  await rename(original, first);
+  await writeFile(second, "recibo");
+  await assert.rejects(
+    resolvePaymentReceipt(root, id, month, 0),
+    /não está mais disponível/,
+  );
+  assert.deepEqual(
+    (await listMonthlyPayments(root, month))[0].settlement?.receipts,
+    [{ month, name: path.basename(original), missing: true }],
+  );
+  await rm(second);
+  assert.equal(await resolvePaymentReceipt(root, id, month, 0), first);
+});
+
+test("troca comprovantes sem estornar a baixa e reabre apenas o mês escolhido, preservando os arquivos", async (t) => {
+  const root = await fixture(t);
+  const { id } = await createRecurringBill(root, bill);
+  const month = "2028-01";
+  const directory = path.join(root, "Ano de Serviço - 2028", month);
+  await mkdir(directory, { recursive: true });
+  const old = { month, name: "antigo.pdf" };
+  const replacement = { month, name: "correto.pdf" };
+  await writeFile(path.join(directory, old.name), "antigo");
+  await writeFile(path.join(directory, replacement.name), "correto");
+  const closed = await settlePayment(root, id, month, [old], []);
+  await settlePayment(root, id, bill.endMonth, [old], []);
+  await assert.rejects(
+    settlePayment(
+      root,
+      id,
+      month,
+      [{ month, name: "ausente.pdf" }],
+      [],
+      "edit",
+    ),
+    /não está disponível/,
+  );
+  assert.equal(
+    await resolvePaymentReceipt(root, id, month, 0),
+    path.join(directory, old.name),
+  );
+
+  const edited = await settlePayment(
+    root,
+    id,
+    month,
+    [replacement],
+    [],
+    "edit",
+  );
+  assert.equal(edited.paidAt, closed.paidAt);
+  assert.equal(
+    await resolvePaymentReceipt(root, id, month, 0),
+    path.join(directory, replacement.name),
+  );
+
+  await reopenPayment(root, id, month);
+  const [reopened] = await listMonthlyPayments(root, month);
+  assert.equal(reopened.settlement, null);
+  assert.deepEqual(reopened.reopenedReceipts, [replacement]);
+  assert.ok((await listMonthlyPayments(root, bill.endMonth))[0].settlement);
+  await assert.rejects(
+    settlePayment(root, id, month, [old], [], "edit"),
+    /pendente/,
+  );
+  await settlePayment(root, id, month, [replacement], []);
+  assert.equal(
+    (await listMonthlyPayments(root, month))[0].reopenedReceipts,
+    undefined,
+  );
+  assert.deepEqual((await readdir(directory)).sort(), [
+    old.name,
+    replacement.name,
+  ]);
 });
 
 test("mantém o pagamento pendente sem comprovante ou com um vínculo inválido", async (t) => {

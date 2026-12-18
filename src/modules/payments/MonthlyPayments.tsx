@@ -1,17 +1,26 @@
 import {
+  ActionIcon,
   Alert,
   Anchor,
   Badge,
   Button,
   Group,
   Loader,
+  Menu,
   Modal,
   ScrollArea,
   Stack,
   Table,
   Text,
 } from "@mantine/core";
-import { IconCalendarDollar, IconPlus } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconArrowBackUp,
+  IconCalendarDollar,
+  IconDots,
+  IconPaperclip,
+  IconPlus,
+} from "@tabler/icons-react";
 import { useState } from "react";
 import type { MonthlyPayment } from "../../../backend/accounts/recurring-payments";
 import { MonthlyProgressButton } from "../accounts/MonthlyProgressButton";
@@ -22,7 +31,7 @@ import type { PaymentsList } from "./useMonthlyPayments";
 
 type View =
   | { kind: "list" | "create" }
-  | { kind: "settle" | "remove"; payment: MonthlyPayment };
+  | { kind: "settle" | "edit" | "reopen" | "remove"; payment: MonthlyPayment };
 
 export function MonthlyPaymentsButton({
   rows,
@@ -55,11 +64,15 @@ export function MonthlyPaymentsButton({
 function PaymentsTable({
   rows,
   onSettle,
+  onEdit,
+  onReopen,
   onOpen,
   onRemove,
 }: {
   rows: MonthlyPayment[];
   onSettle: (payment: MonthlyPayment) => void;
+  onEdit: (payment: MonthlyPayment) => void;
+  onReopen: (payment: MonthlyPayment) => void;
   onOpen: (payment: MonthlyPayment, index: number) => void;
   onRemove: (payment: MonthlyPayment) => void;
 }) {
@@ -78,7 +91,7 @@ function PaymentsTable({
               Valor a pagar
             </Table.Th>
             <Table.Th>Situação</Table.Th>
-            <Table.Th w="12rem">Pagamento</Table.Th>
+            <Table.Th w="15rem">Pagamento</Table.Th>
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -112,31 +125,74 @@ function PaymentsTable({
               </Table.Td>
               <Table.Td style={{ overflowWrap: "anywhere", maxWidth: "18rem" }}>
                 {payment.settlement ? (
-                  <Stack gap={4}>
-                    <Text size="xs" c="dimmed" fw={500}>
-                      Comprovantes
-                    </Text>
-                    {payment.settlement.receipts.map(
-                      ({ name, month }, index) => (
-                        <div key={`${month}/${name}`}>
-                          <Anchor
-                            component="button"
-                            type="button"
-                            size="sm"
-                            onClick={() => onOpen(payment, index)}
-                          >
-                            {name}
-                          </Anchor>
-                          {month !== payment.month && (
-                            <Text component="span" size="xs" c="dimmed">
-                              {" "}
-                              · {displayMonth(month)}
-                            </Text>
-                          )}
-                        </div>
-                      ),
-                    )}
-                  </Stack>
+                  <Group gap="xs" wrap="nowrap">
+                    <Stack gap="xs" style={{ flex: 1, minWidth: 0 }}>
+                      {payment.settlement.receipts.map(
+                        ({ name, month, missing }, index) => (
+                          <div key={index}>
+                            {missing ? (
+                              <Text size="sm">{name}</Text>
+                            ) : (
+                              <Anchor
+                                component="button"
+                                type="button"
+                                size="sm"
+                                ta="left"
+                                onClick={() => onOpen(payment, index)}
+                              >
+                                {name}
+                              </Anchor>
+                            )}
+                            {month !== payment.month && (
+                              <Text size="xs" c="dimmed">
+                                {displayMonth(month)}
+                              </Text>
+                            )}
+                            {missing && (
+                              <Anchor
+                                component="button"
+                                type="button"
+                                size="xs"
+                                c="orange"
+                                aria-label={`Corrigir vínculo de ${name}`}
+                                onClick={() => onEdit(payment)}
+                              >
+                                <Group component="span" gap={4} wrap="nowrap">
+                                  <IconAlertTriangle size={14} aria-hidden />
+                                  Indisponível
+                                </Group>
+                              </Anchor>
+                            )}
+                          </div>
+                        ),
+                      )}
+                    </Stack>
+                    <Menu position="bottom-end" shadow="md" withinPortal>
+                      <Menu.Target>
+                        <ActionIcon
+                          variant="subtle"
+                          color="gray"
+                          aria-label={`Ações do pagamento de ${payment.bill.description}`}
+                        >
+                          <IconDots size={18} />
+                        </ActionIcon>
+                      </Menu.Target>
+                      <Menu.Dropdown>
+                        <Menu.Item
+                          leftSection={<IconPaperclip size={16} />}
+                          onClick={() => onEdit(payment)}
+                        >
+                          Editar comprovantes
+                        </Menu.Item>
+                        <Menu.Item
+                          leftSection={<IconArrowBackUp size={16} />}
+                          onClick={() => onReopen(payment)}
+                        >
+                          Reabrir pagamento
+                        </Menu.Item>
+                      </Menu.Dropdown>
+                    </Menu>
+                  </Group>
                 ) : (
                   <Group gap="xs" wrap="nowrap">
                     <Button
@@ -147,14 +203,16 @@ function PaymentsTable({
                     >
                       Fechar
                     </Button>
-                    <Button
-                      size="xs"
-                      color="red"
-                      variant="subtle"
-                      onClick={() => onRemove(payment)}
-                    >
-                      Remover
-                    </Button>
+                    {!payment.reopenedReceipts && (
+                      <Button
+                        size="xs"
+                        color="red"
+                        variant="subtle"
+                        onClick={() => onRemove(payment)}
+                      >
+                        Remover
+                      </Button>
+                    )}
                   </Group>
                 )}
               </Table.Td>
@@ -189,12 +247,13 @@ export function MonthlyPaymentsDialog({
   async function openReceipt(payment: MonthlyPayment, index: number) {
     setError(undefined);
     try {
-      await window.ipcRenderer.invoke(
+      const name = await window.ipcRenderer.invoke<string>(
         "payments:open-receipt",
         payment.bill.id,
         payment.month,
         index,
       );
+      if (name !== payment.settlement?.receipts[index]?.name) reload();
     } catch (error) {
       setError(paymentError(error));
     }
@@ -210,14 +269,20 @@ export function MonthlyPaymentsDialog({
     show({ kind: "list" });
   }
 
-  async function remove(payment: MonthlyPayment) {
+  async function confirm(payment: MonthlyPayment, action: "remove" | "reopen") {
     if (busy) return;
     setBusy(true);
     setError(undefined);
     try {
-      await window.ipcRenderer.invoke("payments:remove", payment.bill.id);
+      if (action === "reopen")
+        await window.ipcRenderer.reopenPayment(payment.bill.id, payment.month);
+      else await window.ipcRenderer.invoke("payments:remove", payment.bill.id);
       back();
-      setNotice("Conta recorrente removida.");
+      setNotice(
+        action === "reopen"
+          ? "Pagamento reaberto."
+          : "Conta recorrente removida.",
+      );
       reload();
     } catch (error) {
       setError(paymentError(error));
@@ -245,29 +310,46 @@ export function MonthlyPaymentsDialog({
         />
       );
     }
-    if (view.kind === "settle") {
+    if (view.kind === "settle" || view.kind === "edit") {
+      const editing = view.kind === "edit";
       return (
         <SettlePaymentForm
           payment={view.payment}
+          editing={editing}
           onClose={back}
           onBusyChange={setBusy}
           onSaved={() => {
             back();
-            setNotice("Pagamento fechado com os comprovantes vinculados.");
+            setNotice(
+              editing
+                ? "Comprovantes atualizados."
+                : "Pagamento fechado com os comprovantes vinculados.",
+            );
             onSettled();
             reload();
           }}
         />
       );
     }
-    if (view.kind === "remove") {
-      const { payment } = view;
+    if (view.kind === "remove" || view.kind === "reopen") {
+      const { payment, kind } = view;
+      const reopening = kind === "reopen";
       return (
         <Stack>
           <Text style={{ overflowWrap: "anywhere" }}>
-            Remover <strong>{payment.bill.description}</strong> de todos os
-            meses da recorrência ({displayMonth(payment.bill.startMonth)} a{" "}
-            {displayMonth(payment.bill.endMonth)})?
+            {reopening ? (
+              <>
+                O pagamento de <strong>{payment.bill.description}</strong> em{" "}
+                {displayMonth(payment.month)} voltará a ficar pendente. Os
+                comprovantes ficarão disponíveis ao fechar o pagamento de novo.
+              </>
+            ) : (
+              <>
+                Remover <strong>{payment.bill.description}</strong> de todos os
+                meses da recorrência ({displayMonth(payment.bill.startMonth)} a{" "}
+                {displayMonth(payment.bill.endMonth)})?
+              </>
+            )}
           </Text>
           {error && (
             <Alert color="red" role="alert">
@@ -279,11 +361,11 @@ export function MonthlyPaymentsDialog({
               Cancelar
             </Button>
             <Button
-              color="red"
-              onClick={() => void remove(payment)}
+              color={reopening ? undefined : "red"}
+              onClick={() => void confirm(payment, kind)}
               loading={busy}
             >
-              Confirmar remoção
+              {reopening ? "Reabrir pagamento" : "Confirmar remoção"}
             </Button>
           </Group>
         </Stack>
@@ -329,6 +411,8 @@ export function MonthlyPaymentsDialog({
           <PaymentsTable
             rows={currentList.rows}
             onSettle={(payment) => show({ kind: "settle", payment })}
+            onEdit={(payment) => show({ kind: "edit", payment })}
+            onReopen={(payment) => show({ kind: "reopen", payment })}
             onRemove={(payment) => show({ kind: "remove", payment })}
             onOpen={(payment, index) => void openReceipt(payment, index)}
           />
@@ -345,6 +429,8 @@ export function MonthlyPaymentsDialog({
     list: `Contas a pagar — ${label}`,
     create: "Cadastrar conta recorrente",
     settle: "Fechar pagamento",
+    edit: "Editar comprovantes",
+    reopen: "Reabrir pagamento",
     remove: "Remover conta recorrente",
   }[view.kind];
 
@@ -352,7 +438,7 @@ export function MonthlyPaymentsDialog({
     <Modal
       opened
       title={title}
-      size={view.kind === "list" ? "50rem" : "lg"}
+      size={view.kind === "list" ? "54rem" : "lg"}
       scrollAreaComponent={ScrollArea.Autosize}
       onClose={view.kind === "list" ? onClose : back}
       closeOnEscape={!busy}

@@ -411,7 +411,10 @@ function Documents({
                 />
                 <MonthlyPaymentsButton
                   rows={payments.rows}
-                  onClick={() => setMonthlyDialog("payments")}
+                  onClick={() => {
+                    payments.reload();
+                    setMonthlyDialog("payments");
+                  }}
                 />
               </>
             )}
@@ -624,7 +627,10 @@ function Documents({
           month={period.name}
           label={periodLabel(period)}
           onClose={() => setOrganizing(undefined)}
-          onChanged={() => setDocumentRefresh((value) => value + 1)}
+          onChanged={() => {
+            setDocumentRefresh((value) => value + 1);
+            payments.reload();
+          }}
           openExternally={openExternally}
           errorText={errorText}
         />

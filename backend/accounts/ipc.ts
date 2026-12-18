@@ -26,15 +26,15 @@ import {
   type ImportDraft,
 } from "./import-files";
 import { withAccountsConfig } from "./config";
-import { listReceiptDocuments } from "./payment-receipts";
+import { listReceiptDocuments, type PaymentReceipt } from "./payment-receipts";
 import { readDocumentPreview } from "./preview";
 import {
   createRecurringBill,
   listMonthlyPayments,
   removeRecurringBill,
+  reopenPayment,
   resolvePaymentReceipt,
   settlePayment,
-  type PaymentReceipt,
   type RecurringBillDraft,
 } from "./recurring-payments";
 import {
@@ -469,6 +469,11 @@ function registerPaymentHandlers() {
   ipcMain.handle("payments:remove", async (_event, billId: string) =>
     removeRecurringBill(await requireRoot(), billId),
   );
+  ipcMain.handle(
+    "payments:reopen",
+    async (_event, billId: string, month: string) =>
+      reopenPayment(await requireRoot(), billId, month),
+  );
   ipcMain.handle("payments:choose-receipts", async ({ sender }) => {
     const window = BrowserWindow.fromWebContents(sender);
     if (!window) return null;
@@ -489,35 +494,40 @@ function registerPaymentHandlers() {
   ipcMain.handle("payments:cancel-receipts", ({ sender }, id: string) => {
     if (selections.get(sender)?.id === id) selections.delete(sender);
   });
-  ipcMain.handle(
-    "payments:settle",
-    async (
-      { sender },
-      billId: string,
-      month: string,
-      linked: PaymentReceipt[],
-      selectionId?: string,
-    ) => {
-      const root = await requireRoot();
-      const selection =
-        selectionId === undefined ? undefined : selections.get(sender);
-      if (
-        selectionId !== undefined &&
-        (!selection || selection.id !== selectionId || selection.root !== root)
-      )
-        throw new Error("Selecione os comprovantes novamente.");
-      const settlement = await settlePayment(
-        root,
-        billId,
-        month,
-        linked,
-        selection?.paths ?? [],
-      );
-      if (selection && selections.get(sender) === selection)
-        selections.delete(sender);
-      return settlement;
-    },
-  );
+  for (const mode of ["settle", "edit"] as const) {
+    ipcMain.handle(
+      `payments:${mode}`,
+      async (
+        { sender },
+        billId: string,
+        month: string,
+        linked: PaymentReceipt[],
+        selectionId?: string,
+      ) => {
+        const root = await requireRoot();
+        const selection =
+          selectionId === undefined ? undefined : selections.get(sender);
+        if (
+          selectionId !== undefined &&
+          (!selection ||
+            selection.id !== selectionId ||
+            selection.root !== root)
+        )
+          throw new Error("Selecione os comprovantes novamente.");
+        const settlement = await settlePayment(
+          root,
+          billId,
+          month,
+          linked,
+          selection?.paths ?? [],
+          mode,
+        );
+        if (selection && selections.get(sender) === selection)
+          selections.delete(sender);
+        return settlement;
+      },
+    );
+  }
   ipcMain.handle(
     "payments:open-receipt",
     async (_event, billId: string, month: string, index: number) => {
@@ -531,6 +541,7 @@ function registerPaymentHandlers() {
         throw new Error(
           "Não foi possível abrir o comprovante no visualizador do sistema.",
         );
+      return path.basename(file);
     },
   );
 }

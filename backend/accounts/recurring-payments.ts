@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { withAccountsConfig } from "./config";
 import {
+  createReceiptLookup,
   isPaymentMonth,
-  listReceiptDocuments,
-  receiptPath,
   withCopiedReceipts,
+  type ListedPaymentReceipt,
+  type PaymentReceipt,
+  type TrackedPaymentReceipt,
 } from "./payment-receipts";
+import type { NameChange, RenameResult } from "./rename";
 
 export interface RecurringBillDraft {
   description: string;
@@ -19,23 +22,24 @@ export interface RecurringBill extends RecurringBillDraft {
   id: string;
 }
 
-export interface PaymentReceipt {
-  month: string;
-  name: string;
-}
-
 export interface PaymentSettlement {
   billId: string;
   month: string;
   paidAt: string;
-  receipts: PaymentReceipt[];
+  receipts: TrackedPaymentReceipt[];
+  reopened?: true;
 }
 
 export interface MonthlyPayment {
   bill: RecurringBill;
   month: string;
   dueDate: string | null;
-  settlement: PaymentSettlement | null;
+  settlement:
+    | (Omit<PaymentSettlement, "receipts"> & {
+        receipts: ListedPaymentReceipt[];
+      })
+    | null;
+  reopenedReceipts?: ListedPaymentReceipt[];
 }
 
 export async function createRecurringBill(
@@ -98,33 +102,83 @@ function includesMonth(bill: RecurringBill, month: string) {
   return bill.startMonth <= month && month <= bill.endMonth;
 }
 
+type ReceiptLookup = ReturnType<typeof createReceiptLookup>;
+
+async function trackLegacyReceipts(
+  receipts: TrackedPaymentReceipt[],
+  lookup: ReceiptLookup,
+) {
+  let changed = false;
+  for (const receipt of receipts) {
+    if (receipt.fingerprint) continue;
+    const tracked = await lookup.track(receipt).catch(() => undefined);
+    if (!tracked) continue;
+    receipt.fingerprint = tracked.fingerprint;
+    changed = true;
+  }
+  return changed;
+}
+
 export async function listMonthlyPayments(
   root: string,
   month: string,
 ): Promise<MonthlyPayment[]> {
   if (!isPaymentMonth(month)) throw new Error("Informe um mês válido.");
-  const { bills, settlements } = await withAccountsConfig(
+  const { bills, byBill } = await withAccountsConfig(
     root,
-    ({ payments }) => payments,
-  );
-  const byBill = new Map(
-    settlements
-      .filter((settlement) => settlement.month === month)
-      .map((settlement) => [settlement.billId, settlement]),
+    async ({ payments: ledger }, save) => {
+      const lookup = createReceiptLookup(root);
+      let changed = await trackLegacyReceipts(
+        ledger.settlements.flatMap(({ receipts }) => receipts),
+        lookup,
+      );
+      const byBill = new Map<
+        string,
+        { settlement: PaymentSettlement; receipts: ListedPaymentReceipt[] }
+      >();
+      for (const settlement of ledger.settlements) {
+        if (settlement.month !== month) continue;
+        const receipts: ListedPaymentReceipt[] = [];
+        for (const receipt of settlement.receipts) {
+          const document = await lookup.find(receipt).catch(() => undefined);
+          if (document && receipt.name !== document.name) {
+            receipt.name = document.name;
+            changed = true;
+          }
+          receipts.push({
+            month: receipt.month,
+            name: receipt.name,
+            ...(!document && { missing: true as const }),
+          });
+        }
+        byBill.set(settlement.billId, { settlement, receipts });
+      }
+      if (changed) await save();
+      return { bills: ledger.bills, byBill };
+    },
   );
   const lastDay = new Date(`${month}-01T00:00:00Z`);
   lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
   return bills
     .filter((bill) => includesMonth(bill, month))
-    .map((bill) => ({
-      bill,
-      month,
-      dueDate:
-        bill.day === undefined
-          ? null
-          : `${month}-${String(Math.min(bill.day, lastDay.getUTCDate())).padStart(2, "0")}`,
-      settlement: byBill.get(bill.id) ?? null,
-    }))
+    .map((bill) => {
+      const payment = byBill.get(bill.id);
+      return {
+        bill,
+        month,
+        dueDate:
+          bill.day === undefined
+            ? null
+            : `${month}-${String(Math.min(bill.day, lastDay.getUTCDate())).padStart(2, "0")}`,
+        settlement:
+          payment && !payment.settlement.reopened
+            ? { ...payment.settlement, receipts: payment.receipts }
+            : null,
+        ...(payment?.settlement.reopened && {
+          reopenedReceipts: payment.receipts,
+        }),
+      };
+    })
     .sort(
       (a, b) =>
         Number(a.dueDate === null) - Number(b.dueDate === null) ||
@@ -139,6 +193,7 @@ export async function settlePayment(
   month: string,
   linked: PaymentReceipt[],
   sources: string[],
+  mode: "settle" | "edit" = "settle",
 ): Promise<PaymentSettlement> {
   if (!isPaymentMonth(month)) throw new Error("Informe um mês válido.");
   if (!Array.isArray(linked) || (!linked.length && !sources.length))
@@ -147,47 +202,113 @@ export async function settlePayment(
     const bill = ledger.bills.find(({ id }) => id === billId);
     if (!bill || !includesMonth(bill, month))
       throw new Error("Pagamento não encontrado para este mês.");
-    if (
-      ledger.settlements.some(
-        (entry) => entry.billId === billId && entry.month === month,
-      )
-    )
+    const index = ledger.settlements.findIndex(
+      (entry) => entry.billId === billId && entry.month === month,
+    );
+    const previous = ledger.settlements[index];
+    const closed = previous !== undefined && !previous.reopened;
+    if (mode === "settle" && closed)
       throw new Error("Este pagamento já foi fechado.");
+    if (mode === "edit" && !closed)
+      throw new Error(
+        "Este pagamento está pendente. Feche o pagamento para vincular os comprovantes.",
+      );
 
-    const available = new Map<string, Set<string>>();
-    const receipts = new Map<string, PaymentReceipt>();
+    const lookup = createReceiptLookup(root);
+    const receipts = new Map<string, TrackedPaymentReceipt>();
     for (const receipt of linked) {
       if (!isPaymentMonth(receipt?.month) || typeof receipt.name !== "string")
         throw new Error("Um comprovante vinculado não está disponível.");
-      if (!available.has(receipt.month)) {
-        const documents = await listReceiptDocuments(root, receipt.month);
-        available.set(
-          receipt.month,
-          new Set(documents.map(({ name }) => name)),
-        );
-      }
-      if (!available.get(receipt.month)?.has(receipt.name))
+      const key = `${receipt.month}/${receipt.name}`;
+      if (receipts.has(key)) continue;
+      const tracked = await lookup.track(receipt);
+      if (!tracked)
         throw new Error(`O comprovante “${receipt.name}” não está disponível.`);
-      receipts.set(`${receipt.month}/${receipt.name}`, {
-        month: receipt.month,
-        name: receipt.name,
-      });
+      receipts.set(key, tracked);
     }
 
     return withCopiedReceipts(root, month, sources, async (names) => {
+      const copied = createReceiptLookup(root);
+      for (const name of names) {
+        const tracked = await copied.track({ month, name });
+        if (!tracked)
+          throw new Error(`O comprovante “${name}” não está disponível.`);
+        receipts.set(`${month}/${name}`, tracked);
+      }
       const settlement = {
         billId,
         month,
-        paidAt: new Date().toISOString(),
-        receipts: [
-          ...receipts.values(),
-          ...names.map((name) => ({ month, name })),
-        ],
+        paidAt: mode === "edit" ? previous.paidAt : new Date().toISOString(),
+        receipts: [...receipts.values()],
       };
-      ledger.settlements.push(settlement);
+      if (index === -1) ledger.settlements.push(settlement);
+      else ledger.settlements[index] = settlement;
       await save();
       return settlement;
     });
+  });
+}
+
+export async function reopenPayment(
+  root: string,
+  billId: string,
+  month: string,
+) {
+  if (!isPaymentMonth(month)) throw new Error("Informe um mês válido.");
+  await withAccountsConfig(root, async ({ payments: ledger }, save) => {
+    const settlement = ledger.settlements.find(
+      (entry) => entry.billId === billId && entry.month === month,
+    );
+    if (!settlement || settlement.reopened)
+      throw new Error("Este pagamento já está pendente.");
+    settlement.reopened = true;
+    await save();
+  });
+}
+
+export async function withRenamedPaymentReceipts(
+  root: string,
+  month: string,
+  changes: NameChange[],
+  rename: () => Promise<RenameResult>,
+) {
+  if (!changes.length) return rename();
+  return withAccountsConfig(root, async ({ payments: ledger }, save) => {
+    const receipts = ledger.settlements
+      .flatMap((settlement) => settlement.receipts)
+      .filter((receipt) => receipt.month === month);
+    const lookup = createReceiptLookup(root);
+    if (await trackLegacyReceipts(receipts, lookup)) await save();
+
+    const sources = new Set(changes.map(({ source }) => source));
+    const originalNames = new Map<TrackedPaymentReceipt, string>();
+    for (const receipt of receipts) {
+      const document = await lookup.find(receipt).catch(() => undefined);
+      if (document && sources.has(document.name))
+        originalNames.set(receipt, document.name);
+    }
+
+    const result = await rename();
+    const renamed = new Map(
+      result.changed.map(({ source, target }) => [source, target]),
+    );
+    let changed = false;
+    for (const [receipt, original] of originalNames) {
+      const name = renamed.get(original);
+      if (!name || name === receipt.name) continue;
+      receipt.name = name;
+      changed = true;
+    }
+    if (changed) {
+      try {
+        await save();
+      } catch {
+        result.issues.push(
+          "Os arquivos foram renomeados, mas houve uma falha ao salvar os novos nomes dos comprovantes. Atualize a lista de pagamentos.",
+        );
+      }
+    }
+    return result;
   });
 }
 
@@ -199,13 +320,24 @@ export async function resolvePaymentReceipt(
 ) {
   if (!Number.isInteger(index) || index < 0)
     throw new Error("Comprovante não encontrado.");
-  const { settlements } = await withAccountsConfig(
-    root,
-    ({ payments }) => payments,
-  );
-  const receipt = settlements.find(
-    (entry) => entry.billId === billId && entry.month === month,
-  )?.receipts[index];
-  if (!receipt) throw new Error("Comprovante não encontrado.");
-  return receiptPath(root, receipt.month, receipt.name);
+  return withAccountsConfig(root, async ({ payments: ledger }, save) => {
+    const receipt = ledger.settlements.find(
+      (entry) =>
+        entry.billId === billId && entry.month === month && !entry.reopened,
+    )?.receipts[index];
+    if (!receipt) throw new Error("Comprovante não encontrado.");
+    const lookup = createReceiptLookup(root);
+    const tracked = await trackLegacyReceipts([receipt], lookup);
+    const document = await lookup.find(receipt);
+    if (!document)
+      throw new Error(
+        "O comprovante não está mais disponível no arquivo. Edite os comprovantes para vincular o arquivo correto.",
+      );
+    const renamed = document.name !== receipt.name;
+    if (renamed) receipt.name = document.name;
+    if (tracked || renamed) await save();
+    if (!document.canOpen)
+      throw new Error("Abra esse tipo de arquivo diretamente na pasta do mês.");
+    return document.path;
+  });
 }

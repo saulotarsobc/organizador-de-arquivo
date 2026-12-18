@@ -41,6 +41,7 @@ Contas/
 - Importar arquivos pelo seletor ou arrastando-os para o período aberto. A importação copia os arquivos para a pasta de destino e preserva os originais.
 - Revisar e padronizar os nomes dos documentos mensais antes de aplicar as alterações. A aplicação das renomeações está disponível no Windows.
 - Criar modelos de checklist, vinculá-los aos meses e acompanhar os itens pendentes, conferidos ou não aplicáveis.
+- Acompanhar contas a pagar, fechar pagamentos e editar seus comprovantes. **Reabrir** volta a deixar o pagamento do mês pendente e mantém os vínculos para o próximo fechamento. O app acompanha renomeações feitas em **Organizar nomes** e reconhece arquivos renomeados externamente quando encontra uma única correspondência de conteúdo na mesma pasta.
 
 ## Desenvolvimento
 

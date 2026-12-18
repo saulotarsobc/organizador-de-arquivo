@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
+import type { PaymentReceipt } from "./accounts/payment-receipts";
 
 const droppedFilesChannel = "accounts:accept-dropped-files";
 const periodChangedChannel = "accounts:period-changed";
@@ -32,6 +33,24 @@ contextBridge.exposeInMainWorld("ipcRenderer", {
         "Arraste os arquivos diretamente do Explorador de Arquivos.",
       );
     return ipcRenderer.invoke(droppedFilesChannel, year, period, filePaths);
+  },
+  savePaymentReceipts(
+    editing: boolean,
+    billId: string,
+    month: string,
+    linked: PaymentReceipt[],
+    selectionId?: string,
+  ) {
+    return ipcRenderer.invoke(
+      editing ? "payments:edit" : "payments:settle",
+      billId,
+      month,
+      linked,
+      selectionId,
+    );
+  },
+  reopenPayment(billId: string, month: string) {
+    return ipcRenderer.invoke("payments:reopen", billId, month);
   },
   watchPeriod(year: string, period: string, onChanged: () => void) {
     const id = ++nextPeriodWatch;

@@ -11,10 +11,8 @@ import {
 import { IconFilePlus } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import type { AccountsDocument } from "../../../backend/accounts/archive";
-import type {
-  MonthlyPayment,
-  PaymentReceipt,
-} from "../../../backend/accounts/recurring-payments";
+import type { PaymentReceipt } from "../../../backend/accounts/payment-receipts";
+import type { MonthlyPayment } from "../../../backend/accounts/recurring-payments";
 import { displayMonth, paymentError } from "./format";
 import { PaymentMonthPicker } from "./PaymentMonthPicker";
 
@@ -23,6 +21,7 @@ type DocumentResult = { month: string; names?: string[]; error?: string };
 
 type Props = {
   payment: MonthlyPayment;
+  editing: boolean;
   onClose: () => void;
   onSaved: () => void;
   onBusyChange: (busy: boolean) => void;
@@ -30,13 +29,28 @@ type Props = {
 
 export function SettlePaymentForm({
   payment,
+  editing,
   onClose,
   onSaved,
   onBusyChange,
 }: Props) {
-  const [month, setMonth] = useState(payment.month);
+  const previous =
+    payment.settlement?.receipts ?? payment.reopenedReceipts ?? [];
+  const [month, setMonth] = useState(previous[0]?.month ?? payment.month);
   const [result, setResult] = useState<DocumentResult>();
-  const [links, setLinks] = useState<Record<string, string[]>>({});
+  const [links, setLinks] = useState(() => {
+    const names: Record<string, Set<string>> = {};
+    for (const receipt of previous) {
+      if (!receipt.missing)
+        (names[receipt.month] ??= new Set()).add(receipt.name);
+    }
+    return Object.fromEntries(
+      Object.entries(names).map(([month, files]) => [month, [...files]]),
+    );
+  });
+  const [missing, setMissing] = useState(() =>
+    previous.filter((receipt) => receipt.missing),
+  );
   const [selection, setSelection] = useState<Selection>();
   const [choosing, setChoosing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -46,6 +60,7 @@ export function SettlePaymentForm({
   const selected: PaymentReceipt[] = Object.entries(links).flatMap(
     ([month, names]) => names.map((name) => ({ month, name })),
   );
+  const otherMonths = selected.filter((receipt) => receipt.month !== month);
 
   useEffect(() => {
     if (!month) return;
@@ -97,8 +112,8 @@ export function SettlePaymentForm({
     onBusyChange(true);
     setError(undefined);
     try {
-      await window.ipcRenderer.invoke(
-        "payments:settle",
+      await window.ipcRenderer.savePaymentReceipts(
+        editing,
         payment.bill.id,
         payment.month,
         selected,
@@ -120,8 +135,8 @@ export function SettlePaymentForm({
           {payment.bill.description} · {displayMonth(payment.month)}
         </Text>
         <Text size="sm" c="dimmed">
-          Anexe pelo menos um comprovante. Você pode combinar arquivos novos com
-          os que já estão no arquivo de contas.
+          Vincule pelo menos um comprovante deste pagamento. Você pode anexar
+          novos arquivos ou selecionar os que já estão arquivados.
         </Text>
       </div>
       <div>
@@ -158,6 +173,35 @@ export function SettlePaymentForm({
         )}
       </div>
       <Divider />
+      {!!missing.length && (
+        <Alert color="yellow" role="status" title="Comprovantes indisponíveis">
+          <Stack gap="xs">
+            <Text size="sm">
+              Desvincule os itens abaixo e selecione os arquivos corretos.
+            </Text>
+            {missing.map((receipt) => (
+              <Group key={`${receipt.month}/${receipt.name}`} gap="xs">
+                <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+                  {receipt.name} · {displayMonth(receipt.month)}
+                </Text>
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  disabled={busy}
+                  aria-label={`Desvincular ${receipt.name} de ${displayMonth(receipt.month)}`}
+                  onClick={() =>
+                    setMissing((items) =>
+                      items.filter((item) => item !== receipt),
+                    )
+                  }
+                >
+                  Desvincular
+                </Button>
+              </Group>
+            ))}
+          </Stack>
+        </Alert>
+      )}
       <Stack gap="xs">
         <PaymentMonthPicker
           label="Mês dos arquivos existentes"
@@ -183,14 +227,35 @@ export function SettlePaymentForm({
           disabled={busy || !docs}
           error={docs?.error}
         />
-        {!!selected.length && (
-          <Text size="sm" c="dimmed" role="status">
-            {selected.length}{" "}
-            {selected.length === 1
-              ? "arquivo existente vinculado"
-              : "arquivos existentes vinculados"}{" "}
-            na seleção.
-          </Text>
+        {!!otherMonths.length && (
+          <Stack gap={4}>
+            <Text size="sm" fw={500}>
+              Vínculos de outros meses
+            </Text>
+            {otherMonths.map((receipt) => (
+              <Group key={`${receipt.month}/${receipt.name}`} gap="xs">
+                <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+                  {receipt.name} · {displayMonth(receipt.month)}
+                </Text>
+                <Button
+                  size="compact-xs"
+                  variant="subtle"
+                  disabled={busy}
+                  aria-label={`Desvincular ${receipt.name} de ${displayMonth(receipt.month)}`}
+                  onClick={() =>
+                    setLinks((previous) => ({
+                      ...previous,
+                      [receipt.month]: previous[receipt.month].filter(
+                        (name) => name !== receipt.name,
+                      ),
+                    }))
+                  }
+                >
+                  Desvincular
+                </Button>
+              </Group>
+            ))}
+          </Stack>
         )}
       </Stack>
       {error && (
@@ -205,9 +270,11 @@ export function SettlePaymentForm({
         <Button
           onClick={() => void save()}
           loading={saving}
-          disabled={choosing || (!selected.length && !selection)}
+          disabled={
+            choosing || !!missing.length || (!selected.length && !selection)
+          }
         >
-          Confirmar pagamento
+          {editing ? "Salvar comprovantes" : "Confirmar pagamento"}
         </Button>
       </Group>
     </Stack>

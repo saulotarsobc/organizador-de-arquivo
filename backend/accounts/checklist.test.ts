@@ -167,7 +167,10 @@ test("migra os três formatos, confere as baixas e mantém gravações concorren
     { label: "Folha", status: "checked" },
     { label: "Anexo", status: "not-applicable" },
   ]);
-  assert.deepEqual(payments[0].settlement, settlement);
+  assert.deepEqual(payments[0].settlement, {
+    ...settlement,
+    receipts: [{ month, name: "recibo.pdf", missing: true }],
+  });
   for (const source of [modelFile, paymentFile, file]) {
     await assert.rejects(readFile(source), { code: "ENOENT" });
   }

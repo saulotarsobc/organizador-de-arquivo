@@ -5,6 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { documentTypes } from "../../src/modules/accounts/document-types";
 import { documentNumber, isDocumentName, listPeriods } from "./archive";
+import { withRenamedPaymentReceipts } from "./recurring-payments";
 
 export interface NameDraft {
   source: string;
@@ -207,6 +208,15 @@ export async function applyNames(
       issues: ["A pasta mudou desde a revisão. Confira a prévia novamente."],
     };
 
+  return withRenamedPaymentReceipts(root, month, changes, () =>
+    moveNames(directory, changes),
+  );
+}
+
+async function moveNames(
+  directory: string,
+  changes: NameChange[],
+): Promise<RenameResult> {
   const pending = new Map(
     changes.map((change) => [
       nameKey(change.source),

@@ -1,5 +1,6 @@
 import type { IpcRendererEvent } from "electron";
 import type { ImportSelection } from "../backend/accounts/import-files";
+import type { PaymentReceipt } from "../backend/accounts/payment-receipts";
 
 declare global {
   interface Window {
@@ -20,6 +21,14 @@ declare global {
         year: string,
         period: string,
       ): Promise<ImportSelection>;
+      savePaymentReceipts(
+        editing: boolean,
+        billId: string,
+        month: string,
+        linked: PaymentReceipt[],
+        selectionId?: string,
+      ): Promise<void>;
+      reopenPayment(billId: string, month: string): Promise<void>;
       watchPeriod(
         year: string,
         period: string,

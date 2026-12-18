@@ -67,10 +67,17 @@ function validatePayments(ledger: PaymentLedger | null) {
         typeof entry?.billId === "string" &&
         isPaymentMonth(entry.month) &&
         typeof entry.paidAt === "string" &&
+        (entry.reopened === undefined || entry.reopened === true) &&
         Array.isArray(entry.receipts) &&
         entry.receipts.every(
           (receipt) =>
-            isPaymentMonth(receipt?.month) && typeof receipt.name === "string",
+            isPaymentMonth(receipt?.month) &&
+            typeof receipt.name === "string" &&
+            (receipt.fingerprint === undefined ||
+              (Number.isSafeInteger(receipt.fingerprint?.size) &&
+                receipt.fingerprint.size >= 0 &&
+                typeof receipt.fingerprint.sha256 === "string" &&
+                /^[a-f0-9]{64}$/.test(receipt.fingerprint.sha256))),
         ),
     )
   ) {
