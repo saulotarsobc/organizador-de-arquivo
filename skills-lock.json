@@ -1,26 +1,26 @@
 {
-  "version": 2,
   "skills": {
     "mantine-combobox": {
-      "source": "mantinedev/skills",
-      "sourceType": "github",
+      "commit": "cc099a7e3a728a04fc0c603a0dd3b5c1442bce7f",
+      "computedHash": "6f8db8fc8f56fcc1972856fb679f85d9823bcbc9cbbc9aa7e68372a2734b65fe",
       "skillPath": "skills/mantine-combobox/SKILL.md",
-      "computedHash": "4a6bfe46c608e68344735d2a46e146914a43553f66e407eb29eb68317770ed32",
-      "commit": "607846dbc328b6ddc85106d8aad3c080f9f57a1d"
+      "source": "mantinedev/skills",
+      "sourceType": "github"
     },
     "mantine-custom-components": {
-      "source": "mantinedev/skills",
-      "sourceType": "github",
+      "commit": "cc099a7e3a728a04fc0c603a0dd3b5c1442bce7f",
+      "computedHash": "2bd50dc380575e7a56d9ba1ff825eafb050af53fa28dafb8b0963a19309394fa",
       "skillPath": "skills/mantine-custom-components/SKILL.md",
-      "computedHash": "fe74cc822dd8ba3f889305c58cc35384a592c441febe5d98a1151f1444610c4c",
-      "commit": "607846dbc328b6ddc85106d8aad3c080f9f57a1d"
+      "source": "mantinedev/skills",
+      "sourceType": "github"
     },
     "mantine-form": {
-      "source": "mantinedev/skills",
-      "sourceType": "github",
+      "commit": "cc099a7e3a728a04fc0c603a0dd3b5c1442bce7f",
+      "computedHash": "dbf86e164b90ca15c8bbc79de009765c04356236ecdcfd2ba9f22431077de27f",
       "skillPath": "skills/mantine-form/SKILL.md",
-      "computedHash": "c55ed7204c3fea77ea57165d0ec992bf9c970773008c1db9cb32c18005dd1745",
-      "commit": "607846dbc328b6ddc85106d8aad3c080f9f57a1d"
+      "source": "mantinedev/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
